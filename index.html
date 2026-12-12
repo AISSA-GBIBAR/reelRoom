@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="session" content="__TOKEN__" />
+    <title>Reelroom · My library</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/ui.js"></script>
+    <link rel="stylesheet" href="/player.css" />
+    <script defer src="/player.js"></script>
+  </head>
+  <body>
+    <header>
+      <button class="brand" data-act="home">
+        <img src="/icon.svg" alt="" />REELROOM
+      </button>
+      <nav aria-label="Library"></nav>
+      <div class="search">
+        <span data-icon="search"></span
+        ><input
+          id="search"
+          type="search"
+          autocomplete="off"
+          placeholder="Search titles"
+          aria-label="Search titles"
+          role="combobox"
+          aria-controls="suggest"
+          aria-expanded="false"
+          aria-autocomplete="list"
+        />
+        <div id="suggest" role="listbox" hidden></div>
+      </div>
+      <button
+        class="icon"
+        data-act="settings"
+        aria-label="Settings and folders"
+        title="Settings and folders"
+        data-icon="settings"
+      ></button>
+    </header>
+    <main>
+      <section id="hero"></section>
+      <section class="library">
+        <div class="toolbar">
+          <div>
+            <h2 id="heading">My library</h2>
+            <small id="status" role="status"></small>
+          </div>
+          <div class="actions">
+            <button data-act="refresh">
+              <span data-icon="refresh"></span>Refresh</button
+            ><button data-act="add">
+              <span data-icon="folder"></span>Add folder
+            </button>
+          </div>
+        </div>
+        <div id="content"></div>
+      </section>
+    </main>
+    <dialog id="settings">
+      <div class="dialoghead">
+        <h2>Library settings</h2>
+        <button data-close aria-label="Close">×</button>
+      </div>
+      <h3>Video folders</h3>
+      <p>
+        Reelroom scans these folders and their subfolders on startup and when
+        you refresh. Removing a folder leaves your files untouched.
+      </p>
+      <div id="folders"></div>
+      <button data-act="add">+ Add folder</button>
+      <hr />
+      <h3>Playback and subtitles</h3>
+      <form id="playSettings">
+        <label>Open videos in<select name="player"><option value="app">Reelroom player</option><option value="windows">Default Windows player</option></select></label>
+        <label>Default subtitle language<select name="language" class="subtitle-languages"></select></label>
+        <div class="pair"><label>Skip interval (seconds)<input name="skip" type="number" min=".1" max="86400" step="any" required></label><label>Subtitle shift step (seconds)<input name="shift" type="number" min=".01" max="3600" step="any" required></label></div>
+        <button>Save playback settings</button>
+      </form>
+      <form id="subdlSettings"><label>SubDL API key<input id="subKey" type="password" autocomplete="off" required></label><button>Save SubDL key</button> <small id="subKeyStatus"></small></form>
+      <hr />
+      <h3>Online posters</h3>
+      <p id="keyStatus"></p>
+      <p>
+        Optional. Get a
+        <a
+          href="https://www.themoviedb.org/settings/api"
+          target="_blank"
+          rel="noreferrer"
+          >TMDB API key or read token</a
+        >
+        to search for movie and series posters. Search sends titles and years to
+        TMDB. Videos stay on this PC. Without a key, Reelroom uses saved artwork
+        and local frames.
+      </p>
+      <form id="keyForm">
+        <label
+          >TMDB key or read token<input
+            id="key"
+            type="password"
+            autocomplete="off"
+            required
+        /></label>
+        <div class="actions">
+          <button class="red">Save and refresh</button
+          ><button type="button" data-act="clearKey">Remove saved key</button>
+        </div>
+      </form>
+      <p>
+        The key is stored in your local library database. This product uses the
+          TMDB API but is not endorsed or certified by TMDB.
+      </p>
+        <h3>IMDb ratings</h3>
+        <p>Click an IMDb badge to open its movie, series, or episode page in a new tab.
+        Scores come from <a href="https://developer.imdb.com/non-commercial-datasets/" target="_blank" rel="noreferrer">IMDb's personal, non-commercial dataset</a>.
+        Refresh checks for a new snapshot once a day. Saved scores stay available offline.</p>
+      <hr />
+      <h3>Local data</h3>
+      <p id="location"></p>
+      <p>
+        Closing this tab leaves Reelroom running. Use the desktop shortcut to
+        reopen it.
+      </p>
+      <button data-act="stop">Stop Reelroom</button>
+    </dialog>
+    <dialog id="editor">
+      <form id="editForm">
+        <div class="dialoghead">
+          <h2>Edit video</h2>
+          <button type="button" data-close aria-label="Close">×</button>
+        </div>
+        <p id="filepath"></p>
+        <label>Title<input name="title" required maxlength="300" /></label>
+        <div class="pair">
+          <label
+            >Category<select name="kind">
+              <option>Movies</option>
+              <option>TV Series</option>
+              <option>Other Videos</option>
+            </select></label
+          ><label
+            >Year<input name="year" pattern="[0-9]{4}" placeholder="Optional"
+          /></label>
+        </div>
+        <div id="tvFields">
+          <label>Series name<input name="series" /></label>
+          <label class="check"><input name="renameSeries" type="checkbox" />Apply the new series name to all current episodes</label>
+          <div class="pair">
+            <label
+              >Season<input
+                name="season"
+                type="number"
+                min="0"
+                max="99999" /></label
+            ><label
+              >Episode<input name="episode" type="number" min="0" max="99999"
+            /></label>
+          </div>
+        </div>
+        <label
+          >Custom cover<input
+            id="upload"
+            type="file"
+            accept="image/jpeg,image/png,image/webp" /></label
+        ><label class="check"
+          ><input name="clear" type="checkbox" />Remove custom cover</label
+        ><label class="check" id="groupLabel"
+          ><input name="seriesCover" type="checkbox" />Apply this cover change
+          to the whole series</label
+        >
+        <hr />
+        <div class="actions">
+          <button class="red">Save changes</button
+          ><button type="button" data-act="reset">
+            Restore detected details
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="cinema" aria-label="Reelroom video player">
+      <video id="screen" playsinline preload="metadata"></video>
+      <canvas id="seekFrame" aria-hidden="true" hidden></canvas>
+      <div id="captionBox" aria-live="off"><span id="captionText" dir="auto"></span></div>
+      <header class="cinema-top"><button type="button" data-p="exit" aria-label="Back to library">‹</button><div><small id="playingKind"></small><h2 id="playingTitle"></h2></div><button type="button" id="controlLock" data-p="lock" title="Lock controls" aria-label="Lock controls" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></button></header>
+      <div id="cinemaMessage" role="status" hidden></div>
+      <div class="cinema-bottom">
+        <div class="progress-line"><input id="timeline" type="range" min="0" max="100" step=".01" value="0" aria-label="Playback position"><div id="hoverFrame" hidden><img alt=""><span></span></div></div>
+        <div class="transport">
+          <button data-p="toggle" aria-label="Play or pause"></button>
+          <button data-p="rewind" aria-label="Skip backward"></button><button data-p="forward" aria-label="Skip forward"></button>
+          <button data-p="next" aria-label="Play next title"></button>
+          <button data-p="mute" aria-label="Mute or unmute"></button><input id="loudness" aria-label="Volume" type="range" min="0" max="1" step=".01">
+          <span id="playedClock">0:00 / 0:00</span><span id="leftClock"></span>
+          <div class="transport-end"><button data-p="subs" aria-label="Subtitles" title="Subtitles (C)"></button><button data-p="preferences" aria-label="Player settings" title="Player settings" aria-controls="playerDrawer" aria-expanded="false"></button><button data-p="full" aria-label="Toggle fullscreen" title="Fullscreen (F)"></button></div>
+        </div>
+        <button class="queue-toggle" data-p="queue" aria-label="Show up next" title="Up next" aria-controls="queueDrawer" aria-expanded="false"></button>
+      </div>
+      <section id="subDrawer" class="cinema-panel" aria-label="Subtitle controls" hidden>
+        <div class="panel-head"><h3>Subtitles</h3><button data-p="dismiss" aria-label="Close subtitles">×</button></div>
+        <p id="subStatus" role="status"></p>
+        <label class="check"><input type="checkbox" id="subOn" checked>Show subtitles (C)</label>
+        <label>Language<select id="trackLang" class="subtitle-languages"></select></label>
+        <div class="panel-actions"><button data-p="lookup">Search SubDL</button><button data-p="upload">Upload subtitle</button><input id="captionFile" type="file" accept=".srt,.vtt,.ass,.ssa" hidden></div>
+        <div id="subResults"></div>
+        <div class="timing-row"><button data-p="earlier">Earlier</button><output id="offsetValue">0.0 s</output><button data-p="later">Later</button></div>
+        <details><summary>Appearance and timing</summary>
+          <label>Subtitle text size <input id="subSize" type="range" min="12" max="80"></label>
+          <label>Subtitle width <input id="subWidth" type="range" min="20" max="100"></label>
+          <div class="pair"><label>Text color<input id="subColor" type="color"></label><label>Background<input id="subBg" type="color"></label></div>
+          <label>Background opacity <input id="subAlpha" type="range" min="0" max="1" step=".05"></label>
+          <label>Shift step (seconds)<input id="subStep" type="number" min=".01" max="3600" step="any"></label>
+        </details>
+      </section>
+      <section id="playerDrawer" class="cinema-panel" aria-label="Player settings" hidden><div class="panel-head"><h3>Player settings</h3><button data-p="dismiss" aria-label="Close player settings">×</button></div>
+        <label>Skip forward and backward (seconds)<input id="playerSkip" type="number" min=".1" max="86400" step="any" required></label>
+      </section>
+      <section id="queueDrawer" class="cinema-panel" aria-label="Up next" hidden><div class="panel-head"><h3>Up next</h3><div class="queue-actions"><button data-p="queue-prev" aria-label="Scroll titles left">‹</button><button data-p="queue-more" aria-label="Scroll titles right">›</button><button data-p="dismiss" aria-label="Close up next">×</button></div></div><div id="queueList"></div></section>
+      <button id="externalFallback" data-p="external" hidden>Open in Windows player</button>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

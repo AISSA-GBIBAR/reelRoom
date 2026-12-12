@@ -1,0 +1,436 @@
+html,
+.cinema-panel,
+#subResults {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+.cinema-panel::-webkit-scrollbar,
+#subResults::-webkit-scrollbar {
+  display: none;
+}
+html:has(#cinema[open]),
+body:has(#cinema[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+#cinema {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #060608;
+  color: #fff;
+  overflow: hidden;
+  --controls-height: 118px;
+  --accent: #fb304c;
+}
+#cinema::backdrop {
+  background: black;
+}
+#screen,
+#seekFrame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #050505;
+}
+#seekFrame {
+  pointer-events: none;
+}
+#cinema button:focus-visible,
+#cinema input:focus-visible {
+  outline: 2px solid #fafafa;
+}
+.cinema-top,
+.cinema-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  transition: opacity 0.2s;
+}
+#cinema .cinema-top {
+  top: 0;
+  min-height: 0;
+  padding: 22px clamp(15px, 3vw, 52px) 42px;
+  gap: 16px;
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: linear-gradient(#000c, transparent);
+}
+.cinema-top h2 {
+  font-size: clamp(16px, 2vw, 29px);
+}
+.cinema-top small {
+  font-size: 12px;
+  color: #eac7cc;
+  font-weight: 650;
+}
+#cinema .cinema-top button {
+  font-size: 42px;
+  line-height: 1;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+}
+.cinema-bottom {
+  bottom: 0;
+  padding: 40px clamp(16px, 3vw, 52px) 4px;
+  background: linear-gradient(transparent, #000d 45%, #000e);
+}
+#cinema .queue-toggle {
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+  width: 60px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: white;
+}
+.queue-toggle svg {
+  width: 28px;
+  height: 24px;
+}
+.queue-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+#cinema .queue-toggle:hover {
+  background: #ffffff20;
+}
+#cinema.quiet {
+  cursor: none;
+}
+#cinema.quiet .cinema-top,
+#cinema.quiet .cinema-bottom {
+  opacity: 0;
+  pointer-events: none;
+}
+.progress-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  margin-bottom: 5px;
+}
+#cinema input[type="range"] {
+  accent-color: var(--accent);
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+#timeline {
+  appearance: none;
+  border-radius: 4px;
+  height: 5px;
+  --played: 0%;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--played),
+    #8889 var(--played)
+  ) !important;
+}
+#timeline::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+#hoverFrame {
+  position: absolute;
+  bottom: 30px;
+  transform: translateX(-50%);
+  padding: 3px;
+  background: #111;
+  border: 1px solid #ddd8;
+  border-radius: 6px;
+  box-shadow: 0 3px 18px #000b;
+  text-align: center;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+#hoverFrame img {
+  display: block;
+  width: min(180px, 30vw);
+  aspect-ratio: 16/9;
+  object-fit: contain;
+  background: #141414;
+}
+#hoverFrame span {
+  font-size: 12px;
+  font-weight: 650;
+}
+.transport,
+.transport-end,
+.panel-actions,
+.panel-head,
+.timing-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.transport-end {
+  margin-left: auto;
+}
+.transport button {
+  background: transparent;
+  border: 0;
+  width: 43px;
+  height: 44px;
+  padding: 6px;
+  color: white;
+}
+.transport button:hover,
+.cinema-top button:hover {
+  background: #ffffff20;
+}
+.transport button svg {
+  width: 29px;
+  height: 29px;
+}
+.transport button:disabled {
+  opacity: 0.3;
+}
+#loudness {
+  width: min(8vw, 90px);
+}
+#playedClock,
+#leftClock {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#leftClock {
+  color: #c6c5cd;
+}
+#captionBox {
+  position: absolute;
+  pointer-events: none;
+  bottom: calc(var(--controls-height) + 22px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 85%;
+  text-align: center;
+  line-height: 1.32;
+  z-index: 1;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-weight: 600;
+}
+#captionText {
+  padding: 0.04em 0.22em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+#captionText:empty {
+  display: none;
+}
+#cinema.quiet #captionBox {
+  bottom: 6%;
+}
+.cinema-panel {
+  position: absolute;
+  z-index: 3;
+  right: clamp(12px, 3vw, 52px);
+  bottom: calc(var(--controls-height) + 9px);
+  width: min(396px, calc(100vw - 24px));
+  max-height: calc(100% - var(--controls-height) - 40px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #18181df5;
+  box-shadow: 0 18px 70px #000c;
+  border: 1px solid #ffffff26;
+  border-radius: 13px;
+  padding: 18px;
+}
+.cinema-panel input[type="color"] {
+  height: 35px;
+  padding: 2px;
+}
+.panel-head,
+.timing-row {
+  justify-content: space-between;
+}
+.panel-head button {
+  padding: 3px 10px;
+}
+.cinema-panel p {
+  font-size: 14px;
+  color: #d4d0d4;
+}
+.cinema-panel .timing-row {
+  margin: 15px 0;
+  font-variant-numeric: tabular-nums;
+}
+.cinema-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.cinema-panel .panel-actions button {
+  flex: 1;
+}
+#subResults {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}
+#subResults {
+  max-height: 180px;
+  overflow-y: auto;
+}
+#subResults button {
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+#queueDrawer {
+  left: clamp(8px, 2.5vw, 48px);
+  right: clamp(8px, 2.5vw, 48px);
+  width: auto;
+  padding: 12px clamp(12px, 2vw, 24px);
+  background: #151519f5;
+}
+.queue-actions {
+  display: flex;
+  gap: 8px;
+}
+.queue-actions button {
+  min-width: 34px;
+  font-size: 20px;
+}
+#queueList {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 8px 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #55545f transparent;
+}
+#queueList article {
+  flex: 0 0 clamp(102px, 10vw, 150px);
+}
+#queueList.wide article {
+  flex-basis: clamp(154px, 18vw, 256px);
+}
+#queueList .card:disabled {
+  opacity: 1;
+  color: inherit;
+  cursor: default;
+}
+#queueList .card:disabled .poster {
+  border: 2px solid var(--accent);
+}
+#queueList .card:disabled .play-overlay {
+  display: none;
+}
+#queueList .card b {
+  font-size: 15px;
+  margin-top: 6px;
+}
+#queueList .card small,
+#queueList .imdb {
+  font-size: 12px;
+}
+#cinemaMessage,
+#externalFallback {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 45%;
+  transform: translate(-50%, -50%);
+  max-width: min(85%, 560px);
+  text-align: center;
+  border-radius: 9px;
+  background: #18181ce8;
+  padding: 9px 14px;
+}
+#externalFallback {
+  top: 58%;
+  background: #bd2437;
+}
+#controlLock {
+  margin-left: auto;
+}
+#controlLock svg {
+  width: 23px;
+  height: 23px;
+}
+#cinema.locked .cinema-bottom,
+#cinema.locked .cinema-top > :not(#controlLock) {
+  visibility: hidden;
+}
+#cinema.locked #controlLock {
+  color: #ff6479;
+}
+#cinema.locked #captionBox {
+  bottom: 6%;
+}
+.watch-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  background: #101117e6;
+  color: white;
+  border: 1px solid #ffffff38;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font:
+    600 12px/1.4 "Segoe UI",
+    sans-serif;
+  z-index: 1;
+}
+@media (max-width: 680px) {
+  #cinema {
+    --controls-height: 128px;
+  }
+  .transport,
+  .transport-end {
+    gap: 2px;
+  }
+  .transport {
+    flex-wrap: wrap;
+  }
+  .transport button {
+    width: 33px;
+    height: 34px;
+  }
+  .transport button svg {
+    width: 24px;
+    height: 24px;
+  }
+  #loudness {
+    width: 44px;
+  }
+  #leftClock {
+    font-size: 11px;
+  }
+  .cinema-bottom {
+    padding-inline: 11px;
+  }
+  .cinema-top h2 {
+    font-size: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cinema-top,
+  .cinema-bottom {
+    transition: none;
+  }
+}
