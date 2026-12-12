@@ -220,7 +220,35 @@ def enrich_card(card, key, artwork):
     return entry
 
 
+def backfill_votes():
+    snapshot = lib.HOME / "title.ratings.tsv.gz"
+    old = saved()
+    missing = {
+        e["id"] for row in old.values() for e in row["entries"] if "votes" not in e
+    }
+    if not missing or not snapshot.is_file():
+        return
+    votes = {}
+    with gzip.open(snapshot, "rt", encoding="utf-8") as stream:
+        next(stream, None)
+        for line in stream:
+            iid, _, count = line.split("\t")
+            if iid in missing:
+                votes[iid] = int(count)
+    with lib.db() as c:
+        for section, row in old.items():
+            if any("votes" not in e for e in row["entries"]):
+                for e in row["entries"]:
+                    e.setdefault("votes", votes.get(e["id"]))
+                checked = row.pop("updated")
+                c.execute(
+                    "update discovery set data=? where section=? and updated=?",
+                    (json.dumps(row), section, checked),
+                )
+
+
 def refresh(key):
+    backfill_votes()
     if not key:
         return
     old = saved()
@@ -326,10 +354,10 @@ def refresh(key):
         with gzip.open(snapshot, "rt", encoding="utf8") as stream:
             next(stream)
             for line in stream:
-                iid, value, _ = line.split("\t")
+                iid, value, votes = line.split("\t")
                 if iid in by_id:
-                    scores[iid] = float(value)
+                    scores[iid] = (float(value), int(votes))
     for section, (source, rows) in populated.items():
         for e in rows:
-            e["score"] = scores.get(e["id"])
+            e["score"], e["votes"] = scores.get(e["id"], (None, None))
         store(section, source, rows)

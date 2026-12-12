@@ -188,14 +188,25 @@
     wake();
   }
   function queueFor(v) {
-    const same = state.items.filter(
-      (x) => x.kind === v.kind && (!tv(v) || norm(x.series) === norm(v.series)),
+    if (active?.queueState === state && active.queue) return active.queue;
+    const same = titles().filter(
+      (x) =>
+        x.available &&
+        x.kind === v.kind &&
+        (!tv(v) || norm(x.series) === norm(v.series)),
     );
-    return same.sort(
-      tv(v)
-        ? (a, b) => a.season - b.season || a.episode - b.episode || sort(a, b)
-        : sort,
-    );
+    const queue = same
+      .map((x) => (x.versionKey === v.versionKey ? { ...x, id: v.id } : x))
+      .sort(
+        tv(v)
+          ? (a, b) => a.season - b.season || a.episode - b.episode || sort(a, b)
+          : filmOrder,
+      );
+    if (active) {
+      active.queueState = state;
+      active.queue = queue;
+    }
+    return queue;
   }
   function nextItem() {
     if (!active) return null;
@@ -411,10 +422,12 @@
     s.ended = false;
     release();
     const el = video;
+    el.preload = "auto";
     el.volume = Number(opts.volume ?? 1);
+    el.defaultPlaybackRate = el.playbackRate = Number(opts.speed || 1);
     el.muted = s.muted;
     find("loudness").value = el.volume;
-    el.src = `/media/${s.token}/${mode === "native" ? "native" : `stream?at=${target.toFixed(3)}&copy=${mode === "remux" ? 1 : 0}`}`;
+    el.src = `/media/${s.token}/${mode === "native" ? "native" : `stream?at=${target.toFixed(3)}&copy=${mode === "remux" ? 1 : 0}&audio=${s.audioIndex}&sound=${opts.sound}`}`;
     message(seeking ? "" : "Loading video…");
     const listen = (ev, cb) =>
       el.addEventListener(ev, () => {
@@ -423,8 +436,20 @@
     listen("loadedmetadata", () => {
       if (mode === "native" && Number.isFinite(el.duration))
         s.duration = el.duration;
-      if (mode === "native" && target > 0) el.currentTime = target;
+    });
+    function startWhenPositioned() {
+      if (s.ready || el.readyState < 2 || el.seeking) return;
+      if (
+        mode === "native" &&
+        target > 0 &&
+        Math.abs(el.currentTime - Math.min(target, s.duration || target)) > 0.15
+      ) {
+        if (el.seekable.length)
+          el.currentTime = Math.min(target, s.duration || target);
+        return;
+      }
       s.ready = true;
+      find("seekFrame").hidden = true;
       paint();
       if (s.wantPlay)
         el.play().catch(() => {
@@ -434,10 +459,9 @@
           }
         });
       else message("");
-    });
-    listen("loadeddata", () => {
-      find("seekFrame").hidden = true;
-    });
+    }
+    for (const event of ["loadeddata", "canplay", "seeked", "progress"])
+      listen(event, startWhenPositioned);
     listen("playing", () => {
       message("");
       wake();
@@ -488,12 +512,22 @@
     el.ondblclick = () => {
       if (!dialog.classList.contains("locked")) full();
     };
-    if (play) el.play().catch(() => {});
+    el.load();
     paint();
   }
   async function open(v) {
     if (!v) return;
     const n = ++generation;
+    try {
+      await api("check-file", { id: v.id });
+    } catch (error) {
+      if (n === generation) {
+        toast(error.message);
+        await load(true);
+      }
+      return;
+    }
+    if (n !== generation) return;
     if (active) {
       const previous = state.items.find((item) => item.id === active.item.id);
       if (previous) {
@@ -539,6 +573,7 @@
         ended: false,
         track: null,
         scrub: false,
+        audioIndex: 0,
       };
       find("trackLang").value = opts.language;
       find("subOn").checked = true;
@@ -550,17 +585,76 @@
       const copy =
         canHDR && info.copyVideo && video.canPlayType(info.videoMime);
       active.canCopy = copy;
-      source(info.position, direct ? "native" : copy ? "remux" : "convert");
+      active.defaultMode = direct ? "native" : copy ? "remux" : "convert";
+      const trackSelect = find("audioChoice");
+      trackSelect.replaceChildren();
+      (info.tracks.length ? info.tracks : ["No audio track"]).forEach(
+        (track, index) =>
+          trackSelect.add(new Option(`${index + 1} · ${track}`, index)),
+      );
+      trackSelect.disabled = info.tracks.length < 2;
+      find("speedChoice").value = opts.speed;
+      find("soundChoice").value = opts.sound;
+      find("mediaDetails").replaceChildren();
+      for (const value of [
+        info.fileType + " · " + (info.hdr ? "HDR" : "SDR"),
+        ...info.streamDetails,
+      ]) {
+        const p = document.createElement("p");
+        p.textContent = value;
+        find("mediaDetails").append(p);
+      }
+      source(info.position, audioMode());
       wake();
       subtitle("sub-auto");
       dialog.focus();
     } catch (err) {
       if (n === generation) {
+        if (err.status === 410) {
+          leave();
+          toast(err.message);
+          await load(true);
+          return;
+        }
         message(err.message, true);
         find("playingTitle").textContent = v.title;
       }
     }
   }
+  function audioMode() {
+    return active.audioIndex === 0 && opts.sound === "original"
+      ? active.defaultMode
+      : active.canCopy
+        ? "remux"
+        : "convert";
+  }
+  find("speedChoice").onchange = async (e) => {
+    const speed = Number(e.target.value);
+    video.defaultPlaybackRate = video.playbackRate = speed;
+    try {
+      await save({ speed });
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+  function changeAudio() {
+    if (!active) return;
+    const at = current(),
+      play = active.ready ? !video.paused : active.wantPlay;
+    active.audioIndex = Number(find("audioChoice").value);
+    holdFrame();
+    source(at, audioMode(), play, true);
+  }
+  find("audioChoice").onchange = changeAudio;
+  find("soundChoice").onchange = async (e) => {
+    const saved = save({ sound: e.target.value });
+    changeAudio();
+    try {
+      await saved;
+    } catch (error) {
+      toast(error.message);
+    }
+  };
   function seek(raw) {
     if (!active || !total()) return;
     const t = Math.min(Math.max(0, raw), Math.max(0, total() - 0.05));

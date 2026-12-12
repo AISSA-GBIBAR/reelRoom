@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parent
 PORT = int(os.environ.get("REELROOM_PORT", "48372"))
 ORIGIN = f"http://127.0.0.1:{PORT}"
 TOKEN = secrets.token_hex(32)
-SERVICE_VERSION = 6
+SERVICE_VERSION = 8
 logging.basicConfig(filename=lib.HOME / "app.log", level=logging.WARNING)
 
 
@@ -90,7 +90,7 @@ def edit(d):
 def action(route, d):
     if route == "state":
         return dict(
-            items=lib.items(),
+            items=lib.items(catalog=True),
             discovery=discovery.saved(),
             playerPrefs=media.prefs(),
             subdl=bool(lib.settings().get("subdl")),
@@ -101,6 +101,25 @@ def action(route, d):
         )
     if route == "player-start":
         return media.start(int(d["id"]))
+    if route == "check-file":
+        lib.playable(int(d["id"]))
+        return {}
+    if route == "delete-version":
+        lib.delete_version(int(d["id"]), str(d["stamp"]))
+        return {}
+    if route == "dismiss-watching":
+        entries = lib.items(catalog=True)
+        target = next(v for v in entries if v["id"] == int(d["id"]))
+        with lib.db() as c:
+            c.executemany(
+                "insert or replace into dismissed values(?,?)",
+                [
+                    (v["id"], time.time())
+                    for v in entries
+                    if v["versionKey"] == target["versionKey"]
+                ],
+            )
+        return {}
     if route == "player-progress":
         return media.progress(d)
     if route == "player-prefs":
@@ -228,6 +247,15 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
             result = action(self.path[1:], d)
+        except lib.UnavailableVideo as e:
+            return self.send({"error": str(e)}, code=410)
+        except FileNotFoundError:
+            return self.send(
+                {
+                    "error": "File unavailable. Check that the drive is connected and refresh the library."
+                },
+                code=410,
+            )
         except Exception as e:
             msg = (
                 "Choose a default Windows player for this file type."

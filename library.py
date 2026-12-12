@@ -46,6 +46,8 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS ratings(imdb TEXT PRIMARY KEY,score REAL,votes INTEGER);
     CREATE TABLE IF NOT EXISTS viewing(video INTEGER PRIMARY KEY,opened REAL,finished INTEGER DEFAULT 0,position INTEGER DEFAULT 0,duration INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS discovery(section TEXT PRIMARY KEY,updated REAL,data TEXT);
+    CREATE TABLE IF NOT EXISTS dismissed(video INTEGER PRIMARY KEY, hidden_at REAL);
+    CREATE TABLE IF NOT EXISTS film_collections(tmdb INTEGER PRIMARY KEY, name TEXT, released TEXT, checked REAL);
     """)
 
 
@@ -224,9 +226,16 @@ def query(v):
     )
 
 
-def items():
+def items(catalog=False):
     folders = roots()
+    if not folders:
+        return []
     with db() as c:
+        dismissed = dict(c.execute("select video,hidden_at from dismissed"))
+        collections = {
+            r[0]: (r[1], r[2])
+            for r in c.execute("select tmdb,name,released from film_collections")
+        }
         posters = dict(c.execute("select query,file from covers"))
         history = {
             r[0]: (r[1], bool(r[2]), r[3], r[4])
@@ -235,12 +244,19 @@ def items():
             )
         }
         ids = {
-            r[0]: dict(id=r[1], score=r[2], votes=r[3])
+            r[0]: dict(id=r[1], score=r[2], votes=r[3], tmdb=r[4])
             for r in c.execute(
-                "select q,x.imdb,score,votes from external_ids x left join ratings r on x.imdb=r.imdb where x.imdb != ''"
+                "select q,x.imdb,score,votes,x.tmdb from external_ids x left join ratings r on x.imdb=r.imdb where x.imdb != ''"
             )
         }
-        rows = c.execute("select * from videos where active=1").fetchall()
+        if catalog:
+            prefixes = [str(Path(f)).rstrip("/\\") + os.sep for f in folders]
+            clause = " or ".join("instr(lower(path),lower(?))=1" for _ in prefixes)
+            rows = c.execute(
+                "select * from videos where " + clause, prefixes
+            ).fetchall()
+        else:
+            rows = c.execute("select * from videos where active=1").fetchall()
     out = []
     for r in rows:
         if not inside(Path(r["path"]), folders):
@@ -262,7 +278,29 @@ def items():
             else (poster or r["frame"])
         )
         opened, finished, position, duration = history.get(r["id"], (0, False, 0, 0))
+        tid = (v.get("imdb") or {}).get("tmdb")
+        collection, released = (
+            collections.get(tid, ("", "")) if v["kind"] == KINDS[0] else ("", "")
+        )
+        path = Path(r["path"])
+        available = path.is_file() if catalog else True
+        if v["kind"] == KINDS[0]:
+            identity = (
+                ("movie", title_key(v["title"]), v["year"])
+                if v["year"]
+                else ("file", r["id"])
+            )
+        elif v["kind"] == KINDS[1] and v["episode"] > 0:
+            identity = ("episode", title_key(v["series"]), v["season"], v["episode"])
+        else:
+            identity = ("file", r["id"])
         v.update(
+            available=available,
+            stamp=r["stamp"],
+            versionKey=json.dumps(identity),
+            hiddenFromContinue=dismissed.get(r["id"], 0) >= opened,
+            collection=collection,
+            released=released or v["year"],
             id=r["id"],
             path=r["path"],
             frame=r["frame"],
@@ -282,20 +320,109 @@ def items():
             duration=duration,
         )
         out.append(v)
+    # Reconcile an unidentified copy only when its title/year or episode maps to one IMDb ID.
+    known = {}
+    for v in out:
+        if v["imdb"]:
+            known.setdefault(v["versionKey"], set()).add(v["imdb"]["id"])
+    for v in out:
+        ids = known.get(v["versionKey"], set())
+        if v["imdb"] or len(ids) == 1:
+            v["versionKey"] = (
+                v["kind"] + "/" + (v["imdb"]["id"] if v["imdb"] else next(iter(ids)))
+            )
     return out
+
+
+class UnavailableVideo(ValueError):
+    pass
 
 
 def playable(i):
     with db() as c:
-        r = c.execute(
-            "select path from videos where id=? and active=1", (int(i),)
-        ).fetchone()
+        r = c.execute("select path from videos where id=?", (int(i),)).fetchone()
     if not r:
-        raise ValueError("Video unavailable. Refresh the library.")
-    p = Path(r[0]).resolve(strict=True)
+        raise UnavailableVideo(
+            "This video is unavailable. Check your drive and refresh the library."
+        )
+    try:
+        p = Path(r[0]).resolve(strict=True)
+        if not p.is_file():
+            raise FileNotFoundError
+    except OSError:
+        raise UnavailableVideo(
+            "This video is unavailable. Check that the drive is connected and the file is still there."
+        ) from None
     if not inside(p, roots()) or p.suffix.lower() not in EXT or not p.is_file():
         raise ValueError("This video is outside your library.")
     return p
+
+
+def delete_version(video, stamp):
+    with db() as c:
+        c.execute("begin immediate")
+        entries = items(catalog=True)
+        entry = next((v for v in entries if v["id"] == video), None)
+        if (
+            not entry
+            or sum(v["versionKey"] == entry["versionKey"] for v in entries) < 2
+        ):
+            raise ValueError(
+                "Refresh the library. This title no longer has multiple versions."
+            )
+        p = playable(video)
+        if p != Path(entry["path"]):
+            raise ValueError("This file path changed. Refresh the library.")
+        row = c.execute(
+            "select path,stamp,identity from videos where id=?", (video,)
+        ).fetchone()
+        stat = p.stat()
+        if (
+            not row
+            or row["path"] != str(p)
+            or stamp != row["stamp"]
+            or stamp != f"{stat.st_size}-{stat.st_mtime_ns}"
+            or (row["identity"] and row["identity"] != f"{stat.st_dev}-{stat.st_ino}")
+        ):
+            raise ValueError("This version changed. Refresh before deleting it.")
+        p.unlink()
+        for table in ("viewing", "dismissed"):
+            c.execute(f"delete from {table} where video=?", (video,))
+        c.execute("delete from videos where id=?", (video,))
+
+
+def update_collections(videos, key):
+    if not key:
+        return
+    with db() as c:
+        seen = {
+            r[0]
+            for r in c.execute(
+                "select tmdb from film_collections where checked>?",
+                (time.time() - 90 * 86400,),
+            )
+        }
+    for v in videos:
+        tid = (v.get("imdb") or {}).get("tmdb")
+        if v["kind"] != KINDS[0] or not tid or tid in seen:
+            continue
+        if pending.is_set():
+            return
+        try:
+            data = tmdb(f"movie/{int(tid)}", key)
+        except (OSError, ValueError):
+            return
+        with db() as c:
+            c.execute(
+                "insert or replace into film_collections values(?,?,?,?)",
+                (
+                    tid,
+                    (data.get("belongs_to_collection") or {}).get("name", ""),
+                    data.get("release_date") or "",
+                    time.time(),
+                ),
+            )
+        seen.add(tid)
 
 
 def save_image(data):
@@ -700,6 +827,9 @@ def worker():
             status.update(message="Updating IMDb ratings…")
             msg = "Up to date" + refresh_imdb(
                 items(), settings().get("key") or os.getenv("TMDB_API_KEY")
+            )
+            update_collections(
+                items(catalog=True), settings().get("key") or os.getenv("TMDB_API_KEY")
             )
             if not pending.is_set():
                 import discovery

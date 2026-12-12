@@ -71,13 +71,67 @@ async function api(path, data = {}) {
     body: JSON.stringify(data),
   });
   const v = await r.json();
-  if (!r.ok) throw Error(v.error || "Session expired. Reload this page.");
+  if (!r.ok) {
+    const error = Error(v.error || "Session expired. Reload this page.");
+    error.status = r.status;
+    throw error;
+  }
   return v;
+}
+function titles(historyOnly = false) {
+  const versions = new Map();
+  for (const file of state.items) {
+    if (
+      historyOnly &&
+      (!file.opened || file.finished || file.hiddenFromContinue)
+    )
+      continue;
+    const key = file.versionKey || file.id;
+    if (!versions.has(key)) versions.set(key, []);
+    versions.get(key).push(file);
+  }
+  const list = Array.from(versions.values(), (files) => {
+    files.sort(
+      (a, b) =>
+        Number(b.available) - Number(a.available) ||
+        b.opened - a.opened ||
+        a.id - b.id,
+    );
+    return { ...files[0], copies: files.length };
+  });
+  const collections = new Map();
+  const familyNames = new Set(list.map((v) => v.collection));
+  for (const v of list.filter((x) => x.collection)) {
+    const parent = v.collection.replace(
+      / (?:Prequel|Sequel) Collection$/i,
+      " Collection",
+    );
+    if (familyNames.has(parent)) v.collection = parent;
+    if (!collections.has(v.collection)) collections.set(v.collection, []);
+    collections.get(v.collection).push(v);
+  }
+  for (const films of collections.values())
+    if (films.length > 1) {
+      films.sort(
+        (a, b) =>
+          String(a.released).localeCompare(String(b.released)) || sort(a, b),
+      );
+      films.forEach((v, i) => (v.part = i + 1));
+    }
+  return list;
+}
+function filmOrder(a, b) {
+  const family = (v) => (v.part ? v.collection : v.title);
+  return (
+    family(a).localeCompare(family(b), undefined, { numeric: true }) ||
+    (a.part || 0) - (b.part || 0) ||
+    sort(a, b)
+  );
 }
 function groups() {
   let map = new Map(),
     list = [];
-  for (const v of state.items) {
+  for (const v of titles()) {
     if (!tv(v)) {
       list.push(v);
       continue;
@@ -85,15 +139,27 @@ function groups() {
     let k = norm(v.series),
       g = map.get(k);
     if (!g) {
-      g = { ...v, title: v.series, group: true, count: 0, art: "", rank: -1 };
+      g = {
+        ...v,
+        title: v.series,
+        group: true,
+        copies: 0,
+        available: false,
+        count: 0,
+        art: "",
+        rank: -1,
+      };
       map.set(k, g);
       list.push(g);
     }
     g.count++;
+    g.copies = Math.max(g.copies, v.copies || 1);
+    g.available ||= v.available;
     let rank = v.seriesCustom ? 3 : v.poster ? 2 : v.art ? 1 : 0;
-    if (rank > g.rank) Object.assign(g, { rank, art: v.seriesArt || v.art, id: v.id });
+    if (rank > g.rank)
+      Object.assign(g, { rank, art: v.seriesArt || v.art, id: v.id });
   }
-  return list.sort(sort);
+  return list.sort(filmOrder);
 }
 function detail(v) {
   return v.group
@@ -105,25 +171,41 @@ function detail(v) {
 function rating(v) {
   if (!v || v.kind === "Other Videos") return "";
   const info = v.group ? v.seriesImdb : v.imdb;
-  if (!info || !/^tt[0-9]+$/.test(info.id)) return '<span class="imdb missing" title="No verified IMDb match">IMDb · Unavailable</span>';
-  const score = typeof info.score === "number" ? info.score.toFixed(1) + "/10" : "Unrated";
+  if (!info || !/^tt[0-9]+$/.test(info.id))
+    return '<span class="imdb missing" title="No verified IMDb match">IMDb · Unavailable</span>';
+  const score =
+    typeof info.score === "number" ? info.score.toFixed(1) + "/10" : "Unrated";
   const label = esc(v.title + " on IMDb · " + score);
-  return `<a class="imdb" href="https://www.imdb.com/title/${info.id}/" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}"><b>IMDb</b> ${score} <span aria-hidden="true">↗</span></a>`;
+  const votes = Number.isFinite(info.votes)
+    ? ` · ${info.votes.toLocaleString()} votes`
+    : "";
+  return `<a class="imdb" href="https://www.imdb.com/title/${info.id}/" target="_blank" rel="noopener noreferrer" aria-label="${label}${votes}" title="${label}${votes}"><b>IMDb</b> ${score}${votes} <span aria-hidden="true">↗</span></a>`;
 }
 function watchBadge(v) {
-  if(v.group || (!v.finished && !(v.position>0))) return "";
-  return `<span class="watch-badge">${v.finished ? "✓ Completed" : "Resume · "+timeLabel(v.position)}</span>`;
+  if (v.group || (!v.finished && !(v.position > 0))) return "";
+  return `<span class="watch-badge">${v.finished ? "✓ Completed" : "Resume · " + timeLabel(v.position)}</span>`;
 }
 function cover(v) {
-  return `<span class="poster">${v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}${watchBadge(v)}<span class="play-overlay" aria-hidden="true">${icon("play")}</span></span>`;
+  return `<span class="poster">${v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}${v.available === false ? '<span class="offline-label">Unavailable on your drives</span>' : ""}${watchBadge(v)}<span class="play-overlay" aria-hidden="true">${icon("play")}</span></span>`;
 }
-function card(v) {
-  return `<article><button class="card" data-act="${v.group ? "series" : "play"}" data-id="${v.id}" title="${esc(v.title)}">${cover(v)}<b>${esc(v.title)}</b><small>${esc(detail(v))}</small></button>${rating(v)}<button class="edit" aria-label="Edit ${esc(v.title)}" title="${v.group ? "Edit series cover and first listed video" : "Edit details"}" data-act="edit" data-id="${v.id}" data-group="${!!v.group}">${icon("edit")}</button></article>`;
+function card(v, history = false) {
+  const versions =
+    v.copies > 1
+      ? `<button class="versions" data-act="versions" data-group="${!!v.group}" data-id="${v.id}">${v.copies} versions</button>`
+      : "";
+  const remove =
+    history === true
+      ? `<button class="edit" data-act="dismiss-watching" data-id="${v.id}" aria-label="Remove ${esc(v.title)} from Continue watching" title="Remove from Continue watching">×</button>`
+      : `<button class="edit" aria-label="Edit ${esc(v.title)}" title="Edit details" data-act="edit" data-id="${v.id}" data-group="${!!v.group}">${icon("edit")}</button>`;
+  const part = v.part
+    ? `<span class="part" title="${esc(v.collection)} · Release order">${v.part}</span>`
+    : "";
+  return `<article class="${v.available === false ? "unavailable" : ""}"><button class="card" data-act="${v.group ? "series" : "play"}" data-id="${v.id}" title="${esc(v.title)}">${cover(v)}${part}<b>${esc(v.title)}</b><small>${esc(detail(v))}</small></button>${rating(v)}${versions}${remove}</article>`;
 }
 function matches() {
   const q = norm(search.value);
   if (!q) return [];
-  const list = groups().concat(state.items.filter(tv));
+  const list = groups().concat(titles().filter(tv));
   return list
     .filter((v) =>
       norm(
@@ -159,66 +241,167 @@ function suggestions() {
   suggest.hidden = false;
   search.setAttribute("aria-expanded", "true");
 }
-function grid(list, wide = false) {
+function grid(list, wide = false, history = false) {
   return list.length
-    ? `<div class="grid ${wide ? "wide" : ""}">${list.map(card).join("")}</div>`
+    ? `<div class="grid ${wide ? "wide" : ""}">${list.map((v) => card(v, history)).join("")}</div>`
     : '<p class="muted">No videos here yet.</p>';
 }
 function updateArrows(rail) {
   const shelf = rail.querySelector(".shelf");
   rail.querySelector('[data-slide="-1"]').disabled = shelf.scrollLeft <= 1;
-  rail.querySelector('[data-slide="1"]').disabled = shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 2;
+  rail.querySelector('[data-slide="1"]').disabled =
+    shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 2;
 }
-const railObserver = new ResizeObserver(entries => entries.forEach(({target}) => {
-  if(target.isConnected) updateArrows(target.closest(".rail"));
-}));
+const railObserver = new ResizeObserver((entries) =>
+  entries.forEach(({ target }) => {
+    if (target.isConnected) updateArrows(target.closest(".rail"));
+  }),
+);
 function shelf(title, cards, options = {}) {
   if (!cards.length) return "";
-  const arrows = [-1, 1].map(direction => {
-    const side = direction < 0 ? "left" : "right";
-    return `<button class="arrow edge-${side}" data-slide="${direction}" aria-label="Scroll ${esc(title)} ${side}"><span aria-hidden="true">${direction < 0 ? "❮" : "❯"}</span></button>`;
-  }).join("");
+  const arrows = [-1, 1]
+    .map((direction) => {
+      const side = direction < 0 ? "left" : "right";
+      return `<button class="arrow edge-${side}" data-slide="${direction}" aria-label="Scroll ${esc(title)} ${side}"><span aria-hidden="true">${direction < 0 ? "❮" : "❯"}</span></button>`;
+    })
+    .join("");
   return `<section class="rail"><div class="rowhead"><div><h3>${esc(title)}</h3>${options.note ? `<small>${esc(options.note)}</small>` : ""}</div>${options.action || ""}</div><div class="rail-stage"><div class="shelf ${options.wide ? "wide" : ""}">${cards.join("")}</div>${arrows}</div></section>`;
 }
 
 function discoveryCard(v) {
   if (!/^tt[0-9]+$/.test(v.id)) return "";
   const url = `https://www.imdb.com/title/${v.id}/`;
-  return `<article><a class="card catalog-card" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(v.title)} on IMDb"><span class="poster">${v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}<span class="play-overlay" aria-hidden="true">↗</span></span><b>${esc(v.title)}</b><small>${esc(v.kind)} · ${esc(v.date || "")}</small></a>${rating({title:v.title,imdb:{id:v.id,score:v.score}})}</article>`;
+  return `<article><a class="card catalog-card" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(v.title)} on IMDb"><span class="poster">${v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}<span class="play-overlay" aria-hidden="true">↗</span></span><b>${esc(v.title)}</b><small>${esc(v.kind)} · ${esc(v.date || "")}</small></a>${rating({ title: v.title, imdb: { id: v.id, score: v.score, votes: v.votes } })}</article>`;
 }
 
 function discoveryRows() {
-  const names = {trending:"Trending now",recent:"Recently released",movies:"Top movies of all time",series:"Top TV shows of all time"};
-  return Object.entries(names).map(([key,label]) => {
-    const data=state.discovery?.[key];
-    const urls = {trending:"https://www.imdb.com/chart/moviemeter/",recent:"https://www.imdb.com/calendar/",movies:"https://www.imdb.com/chart/top/",series:"https://www.imdb.com/chart/toptv/"};
-    const action = `<a class="chart-link" href="${urls[key]}" target="_blank" rel="noopener noreferrer">IMDb ↗</a>`;
-    if (!data) return `<section class="discovery-empty"><div class="rowhead"><h3>${label}</h3>${action}</div><small>${state.status.busy ? "Updating titles…" : "Online titles unavailable. Open the IMDb list."}</small></section>`;
-    const asOf = new Date(data.updated*1000).toLocaleDateString(undefined,{month:"short",day:"numeric"});
-    return shelf(label,data.entries.map(discoveryCard),{action,note:`${data.source} · Updated ${asOf}`});
-  }).join("");
+  const names = {
+    trending: "Trending now",
+    recent: "Recently released",
+    movies: "Top movies of all time",
+    series: "Top TV shows of all time",
+  };
+  return Object.entries(names)
+    .map(([key, label]) => {
+      const data = state.discovery?.[key];
+      const urls = {
+        trending: "https://www.imdb.com/chart/moviemeter/",
+        recent: "https://www.imdb.com/calendar/",
+        movies: "https://www.imdb.com/chart/top/",
+        series: "https://www.imdb.com/chart/toptv/",
+      };
+      const action = `<a class="chart-link" href="${urls[key]}" target="_blank" rel="noopener noreferrer">IMDb ↗</a>`;
+      if (!data)
+        return `<section class="discovery-empty"><div class="rowhead"><h3>${label}</h3>${action}</div><small>${state.status.busy ? "Updating titles…" : "Online titles unavailable. Open the IMDb list."}</small></section>`;
+      const asOf = new Date(data.updated * 1000).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      });
+      return shelf(label, data.entries.map(discoveryCard), {
+        action,
+        note: `${data.source} · Updated ${asOf}`,
+      });
+    })
+    .join("");
 }
 
 function homeFeature(titles) {
-  const history = state.items.filter(v => v.opened && v.kind !== "Other Videos").sort((a,b)=>b.opened-a.opened);
+  titles = titles.filter((v) => v.available);
+  const history = state.items
+    .filter(
+      (v) =>
+        v.available &&
+        !v.hiddenFromContinue &&
+        v.opened &&
+        v.kind !== "Other Videos",
+    )
+    .sort((a, b) => b.opened - a.opened);
   const last = history[0];
-  if (last && !last.finished) return {video:last,label:"Continue watching"};
+  if (last && !last.finished)
+    return { video: last, label: "Continue watching" };
   if (last && tv(last)) {
-    const next = state.items.filter(v => tv(v) && norm(v.series)===norm(last.series) && !v.finished && (v.season>last.season || v.season===last.season && v.episode>last.episode)).sort((a,b)=>a.season-b.season || a.episode-b.episode)[0];
-    if (next) return {video:next,label:"Up next"};
+    const next = state.items
+      .filter(
+        (v) =>
+          v.available &&
+          tv(v) &&
+          norm(v.series) === norm(last.series) &&
+          !v.finished &&
+          (v.season > last.season ||
+            (v.season === last.season && v.episode > last.episode)),
+      )
+      .sort((a, b) => a.season - b.season || a.episode - b.episode)[0];
+    if (next) return { video: next, label: "Up next" };
   }
-  const choices = titles.filter(v => v.kind !== "Other Videos" && !v.finished);
+  const choices = titles.filter(
+    (v) => v.kind !== "Other Videos" && !v.finished,
+  );
   const pool = choices.length ? choices : titles;
-  const daily = Math.floor(Date.now()/86400000);
-  return {video:pool[daily % pool.length],label:"Suggested for you"};
+  const daily = Math.floor(Date.now() / 86400000);
+  return { video: pool[daily % pool.length], label: "Suggested for you" };
 }
 
 function timeLabel(ms) {
-  const seconds=Math.floor(ms/1000);
-  return `${Math.floor(seconds/3600) ? Math.floor(seconds/3600)+":" : ""}${String(Math.floor(seconds/60)%60).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 3600) ? Math.floor(seconds / 3600) + ":" : ""}${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+const continueName = "Continue watching";
+function watching() {
+  return titles(true).sort((a, b) => b.opened - a.opened);
+}
+function libraryRow(name, entries) {
+  const missing = entries.filter((v) => !v.available);
+  const cards = entries
+    .filter((v) => v.available)
+    .map((v) => card(v, name === continueName));
+  if (missing.length)
+    cards.push(
+      `<button class="offline-divider" data-act="offline" data-name="${esc(name)}">${missing.length} unavailable<br>View cached covers ›</button>`,
+    );
+  return shelf(name, cards, {
+    wide: name === kinds[2],
+    action: `<button data-act="nav" data-name="${esc(name)}">View all (${entries.length}) ›</button>`,
+  });
+}
+function catalogGrid(entries, wide, history = false) {
+  const online = entries.filter((v) => v.available),
+    offline = entries.filter((v) => !v.available);
+  const layout = (rows) => {
+    if (history || !rows.some((v) => v.part)) return grid(rows, wide, history);
+    const families = [
+      ...new Set(rows.filter((v) => v.part).map((v) => v.collection)),
+    ];
+    const independent = rows.filter((v) => !v.part);
+    return (
+      (independent.length ? grid(independent, wide) : "") +
+      families
+        .map((f) =>
+          shelf(
+            f,
+            rows
+              .filter((v) => v.collection === f)
+              .sort(filmOrder)
+              .map((v) => card(v)),
+            { note: "Release order" },
+          ),
+        )
+        .join("")
+    );
+  };
+  return (
+    (online.length || !offline.length ? layout(online) : "") +
+    (offline.length
+      ? `<section id="unavailable"><h3>Unavailable on your drives</h3>${layout(offline)}</section>`
+      : "")
+  );
 }
 function render() {
-  const offsets = new Map([...document.querySelectorAll(".rail")].map(rail=>[rail.querySelector("h3").textContent,rail.querySelector(".shelf").scrollLeft]));
+  const offsets = new Map(
+    [...document.querySelectorAll(".rail")].map((rail) => [
+      rail.querySelector("h3").textContent,
+      rail.querySelector(".shelf").scrollLeft,
+    ]),
+  );
   railObserver.disconnect();
   let list = groups(),
     q = norm(search.value),
@@ -232,11 +415,12 @@ function render() {
     )
     .join("");
   hero.hidden = !!(q || series || category !== "Home");
-  const {video:v,label} = homeFeature(list);
-  const backdrop = v && (tv(v) && !v.group ? v.art : v.backdrop || v.frame || v.art);
+  const { video: v, label } = homeFeature(list);
+  const backdrop =
+    v && (tv(v) && !v.group ? v.art : v.backdrop || v.frame || v.art);
   if (!hero.hidden)
     hero.innerHTML = v
-      ? `${backdrop ? `<img class="backdrop" src="/art/${backdrop}" alt="">` : ""}<div class="copy"><div class="eyebrow">${label}</div><h1>${esc(v.title)}</h1><p>${esc(detail(v))}</p>${rating(v)}<div class="actions"><button class="red" data-act="${v.group ? "series" : "play"}" data-id="${v.id}">${icon("play")}${v.group ? "View episodes" : v.position && !v.finished ? "Resume at "+timeLabel(v.position) : "Play"}</button>${label==="Continue watching" ? `<button data-act="finish" data-id="${v.id}">Mark as watched</button>` : ""}</div></div>${v.art ? `<img class="feature-cover ${tv(v)&&!v.group ? "landscape":""}" src="/art/${v.art}" alt="">`:""}`
+      ? `${backdrop ? `<img class="backdrop" src="/art/${backdrop}" alt="">` : ""}<div class="copy"><div class="eyebrow">${label}</div><h1>${esc(v.title)}</h1><p>${esc(detail(v))}</p>${rating(v)}<div class="actions"><button class="red" data-act="${v.group ? "series" : "play"}" data-id="${v.id}">${icon("play")}${v.group ? "View episodes" : v.position && !v.finished ? "Resume at " + timeLabel(v.position) : "Play"}</button>${label === "Continue watching" ? `<button data-act="finish" data-id="${v.id}">Mark as watched</button>` : ""}</div></div>${v.art ? `<img class="feature-cover ${tv(v) && !v.group ? "landscape" : ""}" src="/art/${v.art}" alt="">` : ""}`
       : `<div class="copy"><div class="eyebrow">Your local collection</div><h1>Your private<br>cinema<em>.</em></h1><p>Bring your movies, series and personal videos together. Choose a folder to start your library.</p><div class="actions"><button class="red" data-act="add">${icon("folder")}Add video folder</button></div></div>`;
   heading.textContent = "My library";
   if (q) {
@@ -246,7 +430,7 @@ function render() {
       ? grid(m)
       : '<p class="muted">No matching titles. Try a shorter name.</p>';
   } else if (series) {
-    const eps = state.items
+    const eps = titles()
       .filter((v) => tv(v) && norm(v.series) === norm(series))
       .sort(
         (a, b) => a.season - b.season || a.episode - b.episode || sort(a, b),
@@ -259,30 +443,39 @@ function render() {
     if (!seasons.includes(season)) season = seasons[0];
     heading.textContent = series;
     body.innerHTML =
-      `<button data-act="back">← Back to library</button> ${rating({...eps[0],group:true,title:series})}<div class="seasons">${seasons.map((n) => `<button class="${n === season ? "active" : ""}" data-act="season" data-id="${n}">Season ${n}</button>`).join("")}</div>` +
-      grid(
+      `<button data-act="back">← Back to library</button> ${rating({ ...eps[0], group: true, title: series })}<div class="seasons">${seasons.map((n) => `<button class="${n === season ? "active" : ""}" data-act="season" data-id="${n}">Season ${n}</button>`).join("")}</div>` +
+      catalogGrid(
         eps.filter((v) => v.season === season),
         true,
       );
   } else if (category !== "Home") {
     heading.textContent = category;
-    body.innerHTML = grid(
-      list.filter((v) => v.kind === category),
+    body.innerHTML = catalogGrid(
+      category === continueName
+        ? watching()
+        : list.filter((v) => v.kind === category),
       category === kinds[2],
+      category === continueName,
     );
   } else if (!list.length) {
     body.innerHTML = `<div class="intro">${kinds.map((k, i) => `<button data-act="add">${icon(k)}<span>${k}<small>${["Films and their posters", "Grouped by season and episode", "Clips and personal recordings"][i]}</small></span></button>`).join("")}</div>`;
   } else
-    body.innerHTML = kinds.map(k => {
-      const entries=list.filter(v=>v.kind===k);
-      return shelf(k,entries.map(card),{wide:k===kinds[2],action:`<button data-act="nav" data-name="${k}">View all (${entries.length}) ›</button>`});
-    }).join("");
+    body.innerHTML = kinds
+      .map((k) => {
+        const entries = list.filter((v) => v.kind === k);
+        return libraryRow(k, entries);
+      })
+      .join("");
   if (!q && !series && category === "Home") {
-    const unfinished=state.items.filter(v=>v.opened && !v.finished && v.kind!=="Other Videos").sort((a,b)=>b.opened-a.opened);
-    if (unfinished.length) body.insertAdjacentHTML("afterbegin",shelf("Continue watching",unfinished.map(card)));
-    body.insertAdjacentHTML("beforeend",discoveryRows());
+    const unfinished = watching();
+    if (unfinished.length)
+      body.insertAdjacentHTML(
+        "afterbegin",
+        libraryRow(continueName, unfinished),
+      );
+    body.insertAdjacentHTML("beforeend", discoveryRows());
   }
-  body.querySelectorAll(".rail").forEach(rail => {
+  body.querySelectorAll(".rail").forEach((rail) => {
     const shelf = rail.querySelector(".shelf");
     shelf.scrollLeft = offsets.get(rail.querySelector("h3").textContent) || 0;
     shelf.onscroll = () => updateArrows(rail);
@@ -312,7 +505,12 @@ async function load(force = false) {
     const data = await api("state");
     if (id !== seq || stopped) return;
     state = data;
-    let key = JSON.stringify([data.items, data.roots, data.key, data.discovery]);
+    let key = JSON.stringify([
+      data.items,
+      data.roots,
+      data.key,
+      data.discovery,
+    ]);
     $("#status").textContent =
       `${data.items.length} video${data.items.length === 1 ? "" : "s"} · ${data.status.message}`;
     if (force || key !== last) {
@@ -348,6 +546,62 @@ function edit(v, group) {
 }
 async function run(a, id, name, group) {
   const v = item(id);
+  if (a === "offline") {
+    await run("nav", 0, name);
+    $("#unavailable")?.scrollIntoView({ block: "start" });
+    return;
+  }
+  if (a === "dismiss-watching") {
+    await api(a, { id });
+    await load(true);
+    return;
+  }
+  if (a === "versions") {
+    const duplicated = new Set(
+      group
+        ? titles()
+            .filter(
+              (x) => tv(x) && norm(x.series) === norm(v.series) && x.copies > 1,
+            )
+            .map((x) => x.versionKey)
+        : [v.versionKey],
+    );
+    const files = state.items
+      .filter((x) => duplicated.has(x.versionKey))
+      .sort(
+        (a, b) =>
+          a.season - b.season ||
+          a.episode - b.episode ||
+          a.path.localeCompare(b.path),
+      );
+    $("#versionsTitle").textContent =
+      (group ? v.series : v.title) + " · Versions";
+    $("#versionRows").innerHTML = files
+      .map(
+        (x) =>
+          `<div class="version-row"><div><b>${tv(x) ? esc(episode(x)) + " · " : ""}${x.available ? "On this drive" : "Unavailable on your drives"}</b><small>${esc(x.path)}</small></div><button data-act="version-play" data-id="${x.id}">Play</button><button data-act="delete-version" data-id="${x.id}" title="Delete this file from disk" aria-label="Delete ${esc(x.path)} from disk" ${x.available ? "" : "disabled"}>🗑</button></div>`,
+      )
+      .join("");
+    $("#versionsDialog").showModal();
+    return;
+  }
+  if (a === "delete-version") {
+    if (
+      !confirm(
+        "Permanently delete this video file from its drive?\n\n" + v.path,
+      )
+    )
+      return;
+    await api(a, { id, stamp: v.stamp });
+    $("#versionsDialog").close();
+    await load(true);
+    toast("Selected file deleted");
+    return;
+  }
+  if (a === "version-play") {
+    $("#versionsDialog").close();
+    return run("play", id);
+  }
   if (a === "settings") {
     settings();
     $("#settings").showModal();
@@ -357,10 +611,22 @@ async function run(a, id, name, group) {
     edit(v, group);
     return;
   }
-  if (a === "finish") { await api("finish",{id}); await load(); return; }
+  if (a === "finish") {
+    await api("finish", { id });
+    await load();
+    return;
+  }
   if (a === "play") {
-    if ((state.playerPrefs?.player || "app") === "app") { await window.reelPlayer.open(v); return; }
-    await api("play", { id });
+    if ((state.playerPrefs?.player || "app") === "app") {
+      await window.reelPlayer.open(v);
+      return;
+    }
+    try {
+      await api("play", { id });
+    } catch (error) {
+      await load(true);
+      throw error;
+    }
     await load();
     return;
   }
@@ -429,7 +695,12 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   if (b.dataset.slide) {
     const shelf = b.closest(".rail").querySelector(".shelf");
-    shelf.scrollBy({left: Number(b.dataset.slide) * shelf.clientWidth * .85, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+    shelf.scrollBy({
+      left: Number(b.dataset.slide) * shelf.clientWidth * 0.85,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
     return;
   }
   if (b.hasAttribute("data-close")) {

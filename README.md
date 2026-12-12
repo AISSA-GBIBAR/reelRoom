@@ -12,11 +12,15 @@ Double-click **Reelroom** on the Windows desktop. Select **Add video folder** an
 
 ## Watching in Reelroom
 
+**View all** includes a separate section for unavailable files and their saved covers. On Home, the divider at the end of a row opens that section. Reconnecting a drive and refreshing restores playback. A **versions** badge opens the matching files and their paths. Deleting a version permanently removes the selected file after confirmation. Recognized film collections show your copies in release order. IMDb scores include the vote count when available.
+
+The × on a Continue Watching card hides it from that shelf. Opening the video again resumes from the saved position. The gear in the player controls the skip interval, playback speed, audio track, sound mode and subtitle appearance. **Video and audio information** lists the streams detected in the source file.
+
 Hover over the timeline to preview a frame and click to seek. The clock shows elapsed time, full length and time remaining. The skip buttons and left/right arrow keys move five seconds by default. Change the interval in Settings. Press **F** to enter or leave fullscreen and **C** to toggle captions. Use the padlock to lock or unlock the controls.
 
-**Next** opens the following local episode or movie. **Up next** lets you pick a title directly. Closing a video saves its position. Movie and episode covers display **Resume** with the timestamp or **Completed** after playback reaches the end.
+**Next** opens the following local episode or movie. The bottom-center **Up next** arrow pauses playback while you browse covers. Closing the shelf restores the previous play or pause state. Closing a video saves its position. Movie and episode covers display **Resume** with the timestamp or **Completed** after playback reaches the end.
 
-Open **Subtitles** to search SubDL or upload an SRT, VTT, ASS or SSA file. Arabic is the default language. Change it in Settings. On opening a movie or episode, Reelroom checks for a saved selection and a matching language file beside the video, then searches SubDL. Automatic downloads require a matching release filename. For other versions, select a result manually. Adjust caption size, color, background, opacity and width in the subtitle panel. **Earlier** and **Later** shift the current track by half a second by default. The step is adjustable, and Reelroom remembers the offset for that file and language.
+Open **Subtitles** to search SubDL or upload an SRT, VTT, ASS or SSA file. Arabic is the default language. Change it in Settings. On opening a movie or episode, Reelroom checks for a saved selection and a matching language file beside the video, then searches SubDL. Automatic downloads require a matching release filename. For other versions, select a result manually. Adjust caption size, color, background, opacity and width in the player settings. **Earlier** and **Later** shift the current track by half a second by default. The step is adjustable, and Reelroom remembers the offset for that file and language.
 
 SubDL receives the title or IMDb ID and the season and episode numbers for TV. Its API key and selected subtitle cues are stored locally. Saved subtitles and uploaded files work offline.
 

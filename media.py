@@ -24,6 +24,8 @@ DEFAULTS = dict(
     color="#ffffff",
     opacity=0.65,
     volume=1,
+    speed=1,
+    sound="original",
 )
 FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,asf,mpeg,mpegts,flv,ogg,rm,mxf,dv,mpegvideo,asf_o,h264,hevc,av1,ivf,m4v,nut,w64,amv,yuv4mpegpipe,flic,wtv"
 LOCK = threading.RLock()
@@ -52,6 +54,7 @@ def save_prefs(data):
         width=(20, 100),
         opacity=(0, 1),
         volume=(0, 1),
+        speed=(0.25, 3),
     )
     with LOCK:
         values = prefs()
@@ -63,6 +66,8 @@ def save_prefs(data):
             ):
                 values[k] = v
             elif k == "player" and v in ("app", "windows"):
+                values[k] = v
+            elif k == "sound" and v in ("original", "night", "dialogue"):
                 values[k] = v
             elif k == "language" and re.fullmatch(
                 r"[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?", str(v)
@@ -103,7 +108,19 @@ def probe(path, stamp):
         hit = re.search(kind + r": (\w+)", line)
         return hit[1] if hit else ""
 
-    audio = next((s for s in info.splitlines() if "Audio: " in s), "")
+    streams = [s.strip() for s in info.splitlines() if re.search(r"Stream #\d+:\d+", s)]
+    audios = [s for s in streams if "Audio: " in s]
+    audio = audios[0] if audios else ""
+    tracks = []
+    for line in audios:
+        language = re.search(r"\(([a-zA-Z]{2,3})\): Audio:", line)
+        tracks.append(
+            " · ".join(
+                filter(
+                    None, [language[1] if language else "", line.split("Audio: ", 1)[1]]
+                )
+            )
+        )
     dur = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info)
     duration = (
         sum(float(t) * w for t, w in zip(dur.groups(), (3600, 60, 1))) if dur else 0
@@ -138,6 +155,13 @@ def probe(path, stamp):
     return dict(
         duration=duration,
         vc=vc,
+        tracks=tracks,
+        streamDetails=[
+            line
+            for line in streams
+            if any(kind in line for kind in ("Video:", "Audio:", "Subtitle:"))
+        ],
+        fileType=path.suffix.lstrip(".").upper(),
         ac=ac,
         hdr=hdr,
         direct=direct,
@@ -264,7 +288,7 @@ def native(handler, path, mime):
             remaining -= len(chunk)
 
 
-def conversion(s, start, copy):
+def conversion(s, start, copy, audio=0, sound="original"):
     args = [
         "-ss",
         f"{start:.3f}",
@@ -272,7 +296,7 @@ def conversion(s, start, copy):
         "-map",
         "0:V:0",
         "-map",
-        "0:a:0?",
+        f"0:a:{audio}?",
         "-sn",
         "-dn",
     ]
@@ -303,6 +327,10 @@ def conversion(s, start, copy):
             "-threads",
             "4",
         ]
+    if sound == "night":
+        args += ["-af", "acompressor=threshold=0.09:ratio=5:makeup=1.5"]
+    elif sound == "dialogue":
+        args += ["-af", "highpass=f=90,equalizer=f=2000:t=q:w=1:g=4,alimiter"]
     return args + [
         "-c:a",
         "aac",
@@ -320,14 +348,14 @@ def conversion(s, start, copy):
     ]
 
 
-def stream(handler, s, start, copy):
+def stream(handler, s, start, copy, audio=0, sound="original"):
     proc = subprocess.Popen(
         [
             lib.imageio_ffmpeg.get_ffmpeg_exe(),
             "-nostdin",
             "-loglevel",
             "error",
-            *conversion(s, start, copy),
+            *conversion(s, start, copy, audio, sound),
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -400,7 +428,15 @@ def serve(handler):
         if match[2] == "native":
             return native(handler, path, s.info["container"])
         if match[2] == "stream":
-            return stream(handler, s, sec, query.get("copy") == ["1"])
+            track = int(query.get("audio", ["0"])[0])
+            sound = query.get("sound", ["original"])[0]
+            if not 0 <= track < max(1, len(s.info["tracks"])) or sound not in (
+                "original",
+                "dialogue",
+                "night",
+            ):
+                raise ValueError("Invalid audio selection")
+            return stream(handler, s, sec, query.get("copy") == ["1"], track, sound)
         data = preview(path, s.asset, int(sec))
         return handler.send(data, "image/jpeg") if data else handler.send({}, code=404)
     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):

@@ -39,7 +39,29 @@ def generate(out, codecs):
     assert res.returncode == 0, res.stderr[-800:]
 
 
-generate(film, ["-c:v", "libx264", "-g", "12", "-c:a", "aac", "-ac", "2"])
+generate(
+    film,
+    [
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        "-map",
+        "1:a",
+        "-metadata:s:a:0",
+        "language=eng",
+        "-metadata:s:a:1",
+        "language=ara",
+        "-c:v",
+        "libx264",
+        "-g",
+        "12",
+        "-c:a",
+        "aac",
+        "-ac",
+        "2",
+    ],
+)
 generate(
     mk,
     [
@@ -81,6 +103,7 @@ with lib.db() as c:
     c.execute("insert into roots values(?)", (str(root),))
     c.execute("insert into settings values('subdl','test')")
 lib.scan()
+lib.enrich()
 movies = sorted(lib.items(), key=lambda item: item["title"])
 with lib.db() as c:
     c.execute(
@@ -133,7 +156,7 @@ try:
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(app.ORIGIN)
-        page.locator("article .card").first.click()
+        page.locator(f'article .card[data-id="{movies[0]["id"]}"]').first.click()
 
         def wait_for(expr, timeout=12000):
             deadline = time.monotonic() + timeout / 1000
@@ -178,11 +201,14 @@ try:
         def interval(seconds):
             page.get_by_role("button", name="Player settings", exact=True).click()
             page.locator("#playerSkip").fill(str(seconds))
-            page.locator("#playerSkip").press("Tab")
+            with page.expect_response(
+                lambda r: r.url == app.ORIGIN + "/player-prefs"
+            ) as saved:
+                page.locator("#playerSkip").press("Tab")
+            assert saved.value.ok, saved.value.text()
             page.locator('#playerDrawer [data-p="dismiss"]').click()
-            assert (
-                page.locator('[data-p="forward"]').get_attribute("title")
-                == f"Forward {seconds}s"
+            wait_for(
+                f"""document.querySelector('[data-p="forward"]').title==='Forward {seconds}s'"""
             )
 
         interval(300)
@@ -205,10 +231,15 @@ try:
         position = page.locator("#screen").evaluate("v=>v.currentTime")
         page.locator('[data-p="exit"]').click()
         page.locator(".watch-badge").first.wait_for()
-        page.locator("article .card").first.click()
+        page.locator(f'article .card[data-id="{movies[0]["id"]}"]').first.click()
         waitplay()
         assert (
             abs(page.locator("#screen").evaluate("v=>v.currentTime") - position) < 1.6
+        ), (
+            position,
+            page.locator("#screen").evaluate("v=>v.currentTime"),
+            page.locator("#playingTitle").text_content(),
+            [(v["title"], v["position"]) for v in lib.items()],
         )
         page.locator('[data-p="queue"]').click()
         assert page.locator("#screen").evaluate("v=>v.paused")
@@ -250,6 +281,63 @@ try:
         )
         page.locator('[data-p="exit"]').click()
         page.get_by_text("✓ Completed", exact=True).first.wait_for()
+        # Hiding from the shelf leaves the resume time available on the movie card.
+        page.locator('[data-act="dismiss-watching"]').first.click()
+        wait_for("!document.querySelector('[data-act=dismiss-watching]')")
+        page.locator('nav [data-name="Movies"]').click()
+        movie_card = page.locator(f'#content .card[data-id="{movies[0]["id"]}"]')
+        assert "Resume" in movie_card.inner_text()
+        movie_card.click()
+        waitplay()
+        assert abs(page.locator("#screen").evaluate("v=>v.currentTime") - position) < 3
+        page.locator('[data-p="preferences"]').click()
+        page.locator("#speedChoice").select_option("1.5")
+        assert page.locator("#screen").evaluate("v=>v.playbackRate") == 1.5
+        assert "h264" in page.locator("#mediaDetails").text_content()
+        assert "ara" in page.locator("#audioChoice option").nth(1).text_content()
+        page.locator("#audioChoice").select_option("1")
+        wait_for(
+            "document.querySelector('#screen').currentSrc.includes('audio=1') && document.querySelector('#screen').currentTime>.1"
+        )
+        page.locator("#soundChoice").select_option("night")
+        wait_for(
+            "document.querySelector('#screen').currentSrc.includes('sound=night') && document.querySelector('#screen').currentTime>.1"
+        )
+        page.locator('[data-p="exit"]').click()
+        page.locator("#cinema").wait_for(state="hidden")
+        # Only the disposable second copy is deleted from the test drive.
+        import shutil
+
+        extra = root / "Other copy" / film.name
+        extra.parent.mkdir()
+        shutil.copyfile(film, extra)
+        lib.register(extra)
+        page.reload()
+        page.locator('nav [data-name="Movies"]').click()
+        page.get_by_role("button", name="2 versions").click()
+        page.locator("#versionsDialog[open] .version-row").nth(1).wait_for()
+        assert page.locator(".version-row").count() == 2
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.locator(".version-row").filter(has_text="Other copy").get_by_title(
+            "Delete this file from disk"
+        ).click()
+        page.locator("#versionsDialog").wait_for(state="hidden")
+        assert film.exists() and not extra.exists()
+        parked = base / "disconnected"
+        root.rename(parked)
+        page.reload()
+        page.locator('.offline-divider[data-name="Movies"]').click()
+        assert page.locator("#unavailable .card").count() == 2
+        page.locator("#unavailable .card").first.click()
+        assert not page.locator("#cinema").is_visible()
+        wait_for(
+            "!document.querySelector('#toast').hidden && document.querySelector('#toast').textContent.includes('drive')"
+        )
+        parked.rename(root)
+        page.get_by_role("button", name="Refresh", exact=True).click()
+        wait_for(
+            "!document.querySelector('#unavailable') && document.querySelectorAll('#content .card').length===2"
+        )
         assert not errors, errors
         browser.close()
 finally:
@@ -260,5 +348,5 @@ finally:
     logging.shutdown()
     temp.cleanup()
 print(
-    "PASS direct H.264/AAC stereo, HDR HEVC/AC3 conversion, search/download, subtitle upload, sync, shortcuts, timeline preview, queue, resume and completed badges."
+    "PASS playback, five-minute seeks, queue, subtitles, audio tracks, speed, offline drives, version deletion and saved resume history."
 )

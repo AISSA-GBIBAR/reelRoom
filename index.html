@@ -179,6 +179,7 @@
         </div>
       </form>
     </dialog>
+    <dialog id="versionsDialog"><div class="rowhead"><h2 id="versionsTitle">Versions</h2><button data-close aria-label="Close versions">×</button></div><div id="versionRows"></div></dialog>
     <dialog id="cinema" aria-label="Reelroom video player">
       <video id="screen" playsinline preload="metadata"></video>
       <canvas id="seekFrame" aria-hidden="true" hidden></canvas>
@@ -205,16 +206,20 @@
         <div class="panel-actions"><button data-p="lookup">Search SubDL</button><button data-p="upload">Upload subtitle</button><input id="captionFile" type="file" accept=".srt,.vtt,.ass,.ssa" hidden></div>
         <div id="subResults"></div>
         <div class="timing-row"><button data-p="earlier">Earlier</button><output id="offsetValue">0.0 s</output><button data-p="later">Later</button></div>
-        <details><summary>Appearance and timing</summary>
+      </section>
+      <section id="playerDrawer" class="cinema-panel" aria-label="Player settings" hidden><div class="panel-head"><h3>Player settings</h3><button data-p="dismiss" aria-label="Close player settings">×</button></div>
+        <label>Skip forward and backward (seconds)<input id="playerSkip" type="number" min=".1" max="86400" step="any" required></label>
+        <label>Playback speed<select id="speedChoice"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">Normal (1×)</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="3">3×</option></select></label>
+        <label>Audio track<select id="audioChoice"></select></label>
+        <label>Sound mode<select id="soundChoice"><option value="original">Original mix</option><option value="night">Night listening</option><option value="dialogue">Dialogue boost</option></select></label>
+        <details><summary>Subtitle appearance and timing</summary>
           <label>Subtitle text size <input id="subSize" type="range" min="12" max="80"></label>
           <label>Subtitle width <input id="subWidth" type="range" min="20" max="100"></label>
           <div class="pair"><label>Text color<input id="subColor" type="color"></label><label>Background<input id="subBg" type="color"></label></div>
           <label>Background opacity <input id="subAlpha" type="range" min="0" max="1" step=".05"></label>
           <label>Shift step (seconds)<input id="subStep" type="number" min=".01" max="3600" step="any"></label>
         </details>
-      </section>
-      <section id="playerDrawer" class="cinema-panel" aria-label="Player settings" hidden><div class="panel-head"><h3>Player settings</h3><button data-p="dismiss" aria-label="Close player settings">×</button></div>
-        <label>Skip forward and backward (seconds)<input id="playerSkip" type="number" min=".1" max="86400" step="any" required></label>
+        <details><summary>Video and audio information</summary><div id="mediaDetails"></div></details>
       </section>
       <section id="queueDrawer" class="cinema-panel" aria-label="Up next" hidden><div class="panel-head"><h3>Up next</h3><div class="queue-actions"><button data-p="queue-prev" aria-label="Scroll titles left">‹</button><button data-p="queue-more" aria-label="Scroll titles right">›</button><button data-p="dismiss" aria-label="Close up next">×</button></div></div><div id="queueList"></div></section>
       <button id="externalFallback" data-p="external" hidden>Open in Windows player</button>
