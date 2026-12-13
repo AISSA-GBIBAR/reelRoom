@@ -15,11 +15,19 @@ Select **Add video folder** and choose a folder. Repeat for other drives or fold
 
 ## Using your library
 
-- Click a movie or clip to play it in Reelroom. For TV, open a series and season, then choose an episode. To use your Windows player, change **Settings → Open videos in** and save.
+- Click a movie, series or episode cover to open its details. Use the small play button in the lower-right corner to start or resume immediately. On a series cover it resumes the latest unfinished episode or plays the first unwatched episode available. Personal clips play directly. To use your Windows player, change **Settings → Open videos in** and save.
 - Type in the library search box to see matching movies, series and episodes, with artwork and IMDb scores when available. Typing leaves your current page in place. Choose a row or use ↑, ↓ and Enter for details. Escape closes suggestions. Select Play or Resume when ready. Series details include season and episode choices. Back returns to the previous view. TMDB descriptions, genres and dates are cached after lookup.
 - Click the pencil to change a title, category, year, episode details or cover. On a series card, the pencil edits a representative episode. The whole-series checkbox applies the cover to current episodes. Edit individual episodes inside the series. Changes stay in the library database.
 - Use **Refresh** after adding or moving files. The desktop shortcut also checks for changes. If an external drive is offline, reconnect it and refresh. Removing a folder in Settings stops showing its files unless another selected folder includes them.
 - Close the tab to leave the local service available. Choose **Settings → Stop Reelroom** to quit. Relaunch with the shortcut.
+
+## Title pages
+
+View the story, release date, director, creators, lead cast, production countries, genres, rating and vote count when available. Select **Read more** to expand long stories. **Watch trailer** and additional trailer links open IMDb or YouTube in the browser. **Full details on IMDb** opens the matched title.
+
+Series details appear above the season tabs. Episodes show their file duration, even before playback. A time in minutes is a published TMDB runtime used when the file duration is unavailable. Refresh after reconnecting a drive to measure the actual files. Match TV folders such as `Show Name 2024` by series name and premiere year.
+
+With online lookup configured, Reelroom checks the matched IMDb title page for public metadata and uses TMDB for additional credits, trailers and fallback descriptions. Some IMDb pages may not provide this data. The page identifies the available sources. Descriptions and links are cached locally for 30 days and retained for offline use. Streaming trailers requires internet access.
 
 ## Watching in Reelroom
 
@@ -70,7 +78,7 @@ Four discovery shelves open titles on IMDb. Trending and recent releases refresh
 
 Use the left and right arrows beside each home-page row to scroll through its cards. A dimmed arrow means you have reached that end.
 
-IMDb badges link directly to the matching movie, series, or episode in a new tab. Reelroom gets title IDs through TMDB and scores from the [IMDb non-commercial ratings dataset](https://developer.imdb.com/non-commercial-datasets/), intended for personal use. It caches the compressed snapshot locally and checks its age during scans. IMDb receives no list of your titles. A missing match or score never falls back to a TMDB score. For ambiguous movie titles, Reelroom can compare the local runtime with TMDB's runtimes.
+IMDb badges link directly to the matching movie, series, or episode in a new tab. Reelroom gets title IDs through TMDB and scores from the [IMDb non-commercial ratings dataset](https://developer.imdb.com/non-commercial-datasets/), intended for personal use. It caches the compressed snapshot locally and checks its age during scans. Ratings updates download a shared dataset. Opening a title page can send the matched title ID to IMDb. A missing match or score never falls back to a TMDB score. For ambiguous movie titles, Reelroom can compare the local runtime with TMDB's runtimes.
 
 Without credentials, Reelroom uses saved covers and local frames. For online posters, enter a [TMDB API key or read access token](https://www.themoviedb.org/settings/api) in the sliders menu at the top right. Saving starts a refresh. You can also set TMDB_API_KEY before launching. The saved key is plain text in the local database.
 
@@ -96,6 +104,7 @@ The app listens only on 127.0.0.1 port 48372. The database, cached images and ap
 | `backend/library.py` | SQLite catalogue, scan worker, classification, artwork, title details and IMDb data. Pillow processes images. |
 | `backend/media.py`, `backend/playback.py` | FFmpeg stream inspection, playback preferences, browser streaming, conversion, audio filters and progress handling. |
 | `backend/subtitles.py`, `backend/picker.py` | Subtitle selection, parsing, offsets and SubDL. Tk opens the native Windows folder dialog. |
+| `backend/details.py` | Matched IMDb and TMDB metadata, cached credits, synopsis and trailer links. |
 | `backend/discovery.py`, `backend/releases.py` | Discovery shelves, release searches, bencodepy torrent metadata checks and Windows magnet handoff. |
 | `windows/` | PowerShell web shortcut and C# WinForms desktop host using WebView2. |
 | `packaging/windows/` | Desktop build and NSIS per-user installer definition. |
