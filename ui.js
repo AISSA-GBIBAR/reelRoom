@@ -35,7 +35,7 @@ const kinds = ["Movies", "TV Series", "Other Videos"],
   form = $("#editForm"),
   field = (n) => form.elements.namedItem(n);
 let state = { items: [], roots: [], status: {} },
-  category = "Home",
+  category = location.hash === "#find-torrents" ? "Find torrents" : "Home",
   series = "",
   season = null,
   editing = 0,
@@ -410,13 +410,18 @@ function render() {
     hero = $("#hero"),
     heading = $("#heading"),
     body = $("#content");
-  $("nav").innerHTML = ["Home", ...kinds]
+  $("nav").innerHTML = ["Home", ...kinds, "Find torrents"]
     .map(
       (k) =>
         `<button class="${category === k ? "active" : ""}" data-act="nav" data-name="${k}">${k}</button>`,
     )
     .join("");
   hero.hidden = !!(q || series || category !== "Home");
+  const finding = category === "Find torrents";
+  $("#releasePage").hidden = !finding;
+  body.closest(".library").hidden = finding;
+  search.closest(".search").hidden = finding;
+  if (finding) return;
   const { video: v, label } = homeFeature(list);
   const backdrop =
     v && (tv(v) && !v.group ? v.art : v.backdrop || v.frame || v.art);
@@ -642,11 +647,17 @@ async function run(a, id, name, group) {
     } else if (a === "season") season = +id;
     else {
       series = "";
+      const oldCategory = category;
       category = a === "back" ? previous?.category || "Home" : name || "Home";
+      if (oldCategory !== category && [oldCategory, category].includes("Find torrents")) {
+        history.replaceState({category: oldCategory}, "");
+        history.pushState({category}, "", category === "Find torrents" ? "#find-torrents" : location.pathname);
+      }
     }
     search.value = a === "back" ? previous?.q || "" : "";
     hide();
     render();
+    if (category === "Find torrents") $("#releaseQuery").focus();
     window.scrollTo(0, a === "back" ? previous?.y || 0 : 0);
     return;
   }
@@ -788,23 +799,20 @@ form.onsubmit = async (e) => {
     toast(e.message);
   }
 };
-const releaseDialog = $("#releaseDialog"), releaseResults = $("#releaseResults"),
-  releaseStatus = $("#releaseStatus");
+const releaseResults = $("#releaseResults"), releaseStatus = $("#releaseStatus");
 let releaseRequest = 0;
-$("#findReleases").onclick = () => {
-  if (search.value) $("#releaseQuery").value = search.value;
-  releaseDialog.showModal();
-  $("#releaseQuery").focus();
-};
-releaseDialog.onclose = () => {
-  releaseRequest++;
-  releaseResults.replaceChildren();
-  releaseStatus.textContent = "";
-};
+window.addEventListener("popstate", () => {
+  category = location.hash === "#find-torrents" ? "Find torrents" : history.state?.category || "Home";
+  series = "";
+  search.value = "";
+  hide();
+  render();
+});
 $("#releaseKind").onchange = () => {
   releaseRequest++;
   releaseResults.replaceChildren();
   releaseStatus.textContent = "";
+  if ($("#releaseQuery").value.trim()) $("#releaseForm").requestSubmit();
 };
 $("#releaseForm").onsubmit = async (event) => {
   event.preventDefault();
@@ -812,72 +820,101 @@ $("#releaseForm").onsubmit = async (event) => {
   releaseResults.replaceChildren();
   releaseStatus.textContent = "Searching titles…";
   try {
-    const {titles} = await api("release-search", {kind, query: $("#releaseQuery").value});
+    const { titles } = await api("release-search", {kind, query: $("#releaseQuery").value});
     if (request !== releaseRequest) return;
-    releaseStatus.textContent = titles.length ? "Choose a title to see releases." : "No matching titles.";
+    releaseStatus.textContent = titles.length ? `${titles.length} matching ${titles.length === 1 ? "title" : "titles"}` : "No matching titles.";
     for (const title of titles) {
-      const choice = document.createElement("button");
-      choice.textContent = [title.title, title.year].filter(Boolean).join(" · ");
-      choice.onclick = async () => {
-        const current = ++releaseRequest;
-        releaseResults.replaceChildren();
-        const back = document.createElement("button");
-        back.textContent = "‹ Search results";
-        back.onclick = () => $("#releaseForm").requestSubmit();
-        const heading = document.createElement("h3");
-        heading.textContent = choice.textContent;
-        releaseResults.append(back, heading);
-        const rows = document.createElement("div");
-        if (kind === "series") {
-          releaseStatus.textContent = "Loading episodes…";
-          try {
-            const {episodes} = await api("release-episodes", {id: title.id});
-            if (current !== releaseRequest) return;
-            if (!episodes.length) { releaseStatus.textContent = "No episodes listed."; return; }
-            const select = document.createElement("select");
-            select.setAttribute("aria-label", "Episode");
-            for (const ep of episodes)
-              select.add(new Option(`S${ep.season} E${ep.episode} · ${ep.title}`, `${ep.season}:${ep.episode}`));
-            const firstRegular = episodes.find((ep) => ep.season > 0 && ep.episode > 0);
-            if (firstRegular) select.value = `${firstRegular.season}:${firstRegular.episode}`;
-            releaseResults.append(select, rows);
-            select.onchange = () => showReleases(kind, title.id, select.value, rows);
-            select.onchange();
-          } catch (e) { if (current === releaseRequest) releaseStatus.textContent = e.message; }
-        } else {
-          releaseResults.append(rows);
-          showReleases(kind, title.id, "", rows);
-        }
+      const row = document.createElement("article");
+      row.className = "release-title";
+      row.innerHTML = `<div class="release-cover"><img loading="lazy" alt="" src="/release-poster/${esc(title.id)}.jpg"></div>
+        <div class="release-meta"><h3>${esc(title.title)}</h3><small>${esc(title.year)} · ${kind === "series" ? "TV series" : "Movie"}</small>
+        ${rating({title:title.title, imdb:title})}</div>
+        <div class="release-choices"><button type="button" class="expand-releases" aria-expanded="false">Show releases</button><div class="release-content" hidden></div></div>`;
+      const img = row.querySelector("img");
+      img.onerror = () => { img.replaceWith(document.createTextNode(title.title)); };
+      const expand = row.querySelector(".expand-releases"), content = row.querySelector(".release-content");
+      expand.onclick = () => {
+        content.hidden = !content.hidden;
+        expand.setAttribute("aria-expanded", String(!content.hidden));
+        expand.textContent = content.hidden ? "Show releases" : "Hide releases";
+        if (!content.hidden && !content.childElementCount) releaseChoices(content, kind, title.id);
       };
-      releaseResults.append(choice);
+      releaseResults.append(row);
+      if (title === titles[0]) expand.click();
     }
   } catch (e) { if (request === releaseRequest) releaseStatus.textContent = e.message; }
 };
-async function showReleases(kind, id, episode, rows) {
-  const request = ++releaseRequest;
-  rows.replaceChildren();
-  releaseStatus.textContent = "Checking available qualities…";
+async function releaseChoices(content, kind, id) {
+  const rows = document.createElement("div");
+  content.append(rows);
+  if (kind === "movie") return showReleases(rows, kind, id, "");
+  rows.textContent = "Loading episodes…";
+  try {
+    const {episodes} = await api("release-episodes", {id});
+    if (!content.isConnected) return;
+    if (!episodes.length) { rows.textContent = "No episodes listed."; return; }
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Episode");
+    for (const ep of episodes) select.add(new Option(`S${ep.season} E${ep.episode} · ${ep.title}`, `${ep.season}:${ep.episode}`));
+    const first = episodes.find(ep => ep.season > 0 && ep.episode > 0);
+    if (first) select.value = `${first.season}:${first.episode}`;
+    content.prepend(select);
+    select.onchange = () => showReleases(rows, kind, id, select.value);
+    select.onchange();
+  } catch (e) { releaseRetry(rows,e.message,() => { content.replaceChildren();releaseChoices(content,kind,id); }); }
+}
+function releaseRetry(rows, message, retry) {
+  rows.textContent = message + " ";
+  const button = document.createElement("button");
+  button.textContent = "Retry";
+  button.onclick = retry;
+  rows.append(button);
+}
+async function showReleases(rows, kind, id, episode) {
+  const request = Symbol();
+  rows.request = request;
+  rows.textContent = "Checking releases…";
   try {
     const result = await api("release-options", {kind, id, episode});
-    if (request !== releaseRequest) return;
-    releaseStatus.textContent = [result.releases.length ? "Choose a release to open in your torrent app." : "No releases found.", result.notice].filter(Boolean).join(" ");
+    if (request !== rows.request || !rows.isConnected) return;
+    rows.textContent = result.releases.length ? result.notice : ["No releases found.", result.notice].filter(Boolean).join(" ");
     for (const release of result.releases) {
-      const btn = document.createElement("button");
-      const label = document.createElement("strong"), detail = document.createElement("small");
-      label.textContent = release.quality + " · " + release.provider;
-      detail.textContent = [release.name, release.detail].filter(Boolean).join(" · ");
-      btn.append(label, detail);
-      btn.onclick = async () => {
-        btn.disabled = true;
-        try {
-          await api("release-open", {hash: release.hash, name: release.name, index: release.index});
-          if (request === releaseRequest) releaseStatus.textContent = "Sent to your Windows torrent app.";
-        } catch (e) { if (request === releaseRequest) releaseStatus.textContent = e.message; }
-        finally { btn.disabled = false; }
-      };
-      rows.append(btn);
+      const entry = document.createElement("section");
+      entry.className = "release-option";
+      const stamp = release.uploaded;
+      const uploaded = Number(stamp) > 0 ? new Date(Number(stamp)*1000).toLocaleDateString() : String(stamp || "").slice(0,10);
+      const facts = [[kind === "series" ? "File size" : "Size",release.size],["Seeds",release.seeds],["Peers",release.peers],["Uploaded",uploaded]];
+      const pack = release.scope && /pack|complete series|multiple episodes/i.test(release.scope);
+      entry.innerHTML = `<div><strong>${esc(release.quality)} · ${esc(release.provider)}</strong>
+        <div class="release-name">${esc(release.name)}</div>${release.scope ? `<div class="release-scope">${esc(release.scope)}</div>` : ""}
+        <dl>${facts.map(([k,v]) => `<div><dt>${k}</dt><dd>${esc(v === null || v === undefined || v === "" ? "Unlisted" : v)}</dd></div>`).join("")}</dl>
+        ${release.detail ? `<small>${esc(release.detail)}</small>` : ""}</div><div class="magnet-actions"></div>`;
+      const actions = entry.querySelector(".magnet-actions");
+      function addMagnet(label, index) {
+        const btn = document.createElement("button");
+        btn.textContent = label;
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try { await api("release-open", {hash:release.hash, name:release.name, index}); toast("Sent to your Windows torrent app."); }
+          catch (e) { toast(e.message); }
+          finally { btn.disabled = false; }
+        };
+        actions.append(btn);
+      }
+      if (pack && Number.isInteger(release.index)) {
+        addMagnet("Episode magnet", release.index);
+        addMagnet("Full pack magnet", null);
+      } else addMagnet("Open magnet", release.index);
+      rows.append(entry);
     }
-  } catch (e) { if (request === releaseRequest) releaseStatus.textContent = e.message; }
+    if (result.notice) {
+      const retry = document.createElement("div");
+      rows.append(retry);
+      releaseRetry(retry, "", () => showReleases(rows, kind, id, episode));
+    }
+  } catch (e) {
+    if (request === rows.request) releaseRetry(rows,e.message,() => showReleases(rows,kind,id,episode));
+  }
 }
 if (location.search === "?launch") {
   history.replaceState(null, "", "/");

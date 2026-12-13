@@ -265,9 +265,7 @@
   }
   find("queueList").addEventListener("scroll", queueArrows);
   new ResizeObserver(queueArrows).observe(find("queueList"));
-  function paintStyle() {
-    const box = find("captionBox"),
-      txt = find("captionText");
+  function styleCaption(box, txt) {
     box.style.width = opts.width + "%";
     txt.style.fontSize = opts.size + "px";
     txt.style.color = opts.color;
@@ -276,6 +274,38 @@
       Math.round(opts.opacity * 255)
         .toString(16)
         .padStart(2, "0");
+  }
+  const preview = find("stylePreview");
+  let previewSession, resumePreview;
+  function openStylePreview() {
+    if (!active || preview.open) return;
+    previewSession = active;
+    resumePreview = active.ready ? !video.paused : active.wantPlay;
+    active.wantPlay = false;
+    video.pause();
+    const canvas = find("styleFrame");
+    canvas.width = Math.min(video.videoWidth || 640, 800);
+    canvas.height = Math.round(canvas.width * (video.videoHeight || 360) / (video.videoWidth || 640));
+    if (video.readyState >= 2) canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    find("sampleText").textContent = find("captionText").textContent.trim() ||
+      (find("trackLang").value === "AR" ? "هكذا ستظهر الترجمة على الشاشة." : "This is how your subtitles will look.");
+    paintStyle();
+    preview.showModal();
+  }
+  preview.addEventListener("keydown", e => e.stopPropagation());
+  preview.addEventListener("cancel", e => e.stopPropagation());
+  find("styleDone").onclick = () => preview.close();
+  preview.onclose = () => {
+    if (active && active === previewSession && resumePreview) {
+      active.wantPlay = true;
+      if (active.ready) video.play().catch(() => {});
+    }
+    previewSession = null;
+    wake();
+  };
+  function paintStyle() {
+    styleCaption(find("captionBox"), find("captionText"));
+    styleCaption(find("sampleBox"), find("sampleText"));
     for (const [key, id] of Object.entries(fields)) find(id).value = opts[key];
     for (const [name, label] of [
       ["rewind", "Backward"],
@@ -324,8 +354,6 @@
     find("playedClock").textContent = `${clock(position)} / ${clock(duration)}`;
     find("leftClock").textContent = `−${clock(duration - position)}`;
     button("toggle").innerHTML = glyph(video.paused ? "play" : "pause");
-    button("quick-toggle").innerHTML = glyph(video.paused ? "play" : "pause");
-    button("quick-toggle").setAttribute("aria-label", video.paused ? "Play video" : "Pause playback");
     button("mute").innerHTML = glyph(
       video.muted || !video.volume ? "silent" : "mute",
     );
@@ -366,6 +394,7 @@
     old.load();
   }
   function leave(keepDialog = false) {
+    if (preview.open) preview.close();
     const s = active;
     clearTimeout(s?.seekTimer);
     find("seekFrame").hidden = true;
@@ -845,7 +874,12 @@
     };
     reader.readAsDataURL(file);
   };
-  for (const [key, id] of Object.entries(fields))
+  for (const [key, id] of Object.entries(fields)) {
+    if (preview.contains(find(id))) find(id).oninput = (e) => {
+      opts[key] = e.target.type === "color" ? e.target.value : Number(e.target.value);
+      styleCaption(find("sampleBox"), find("sampleText"));
+      styleCaption(find("captionBox"), find("captionText"));
+    };
     find(id).onchange = async (e) => {
       const input = e.target;
       if (!input.reportValidity()) return;
@@ -858,9 +892,10 @@
         paintStyle();
         captions();
       } catch (err) {
-        find("subStatus").textContent = err.message;
+        toast(err.message);
       }
     };
+  }
   find("loudness").oninput = (e) => {
     video.volume = +e.target.value;
     video.muted = false;
@@ -919,7 +954,6 @@
     find("controlLock").setAttribute("aria-pressed", String(locked));
     find("controlLock").title = locked ? "Unlock controls" : "Lock controls";
     dialog.querySelector(".cinema-bottom").inert = locked;
-    dialog.querySelector(".center-transport").inert = locked;
     if (locked) dismiss();
     wake();
   }
@@ -1002,7 +1036,9 @@
         return;
       }
       switch (action) {
-        case "quick-toggle":
+        case "subtitle-style":
+          openStylePreview();
+          break;
         case "toggle":
           if (!find("queueDrawer").hidden) {
             dismiss();

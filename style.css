@@ -629,8 +629,28 @@ a {
 .version-row{display:flex;gap:10px;align-items:center;border-top:1px solid #39363d;padding:14px 0}
 .version-row>div{flex:1;min-width:0}.version-row small{display:block;overflow-wrap:anywhere}
 #versionsDialog{width:min(680px,94vw)}#mediaDetails p{overflow-wrap:anywhere;font-size:12px}
-#releaseDialog{width:min(640px,94vw)}
-.release-search{display:flex;gap:8px}
-#releaseResults,#releaseResults>div{display:grid;gap:8px}
-#releaseResults button{display:block;text-align:left;overflow-wrap:anywhere}
-#releaseResults small{display:block;line-height:1.4;margin-top:4px}
+#releasePage {max-width:1600px;margin:auto}
+#releaseForm {display:flex;align-items:stretch;gap:10px;margin:20px 0 10px;max-width:740px}
+#releaseQuery {min-width:0;flex:1}
+#releaseKind {width:auto}
+#releaseStatus {color:#a6a7b4;min-height:1.4em;margin-bottom:14px}
+.release-title {display:grid;grid-template-columns:96px minmax(145px,1fr) minmax(320px,3fr);gap:20px;padding:20px 0;border-top:1px solid #ffffff22;align-items:start}
+.release-cover {display:grid;place-items:center;position:relative;aspect-ratio:2/3;border-radius:7px;overflow:hidden;background:#262329;text-align:center;color:#b9b9c0;font-size:12px}
+.release-cover img {width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.release-meta h3 {margin:0 0 4px}
+.release-meta small,.release-meta .imdb {display:flex;width:fit-content}
+.release-meta .imdb {flex-wrap:wrap}
+.release-choices,.release-option>div {min-width:0}
+.expand-releases {font-size:13px}
+.release-content {margin-top:10px}
+.release-content select {margin-bottom:10px}
+.release-option {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 0;border-top:1px solid #ffffff18;overflow-wrap:anywhere}
+.release-option dl {display:flex;flex-wrap:wrap;gap:6px 20px;margin:9px 0 4px}
+.release-option dt {font-size:11px;color:#aaaab3}
+.release-option dd {font-size:14px;margin:0}
+.release-name {font-size:13px;margin-top:3px;color:#ccc}
+.release-scope {font-size:13px;color:#f3d197;margin-top:5px}
+.magnet-actions {display:grid;gap:6px}
+.magnet-actions button {background:#b82339;color:white;font-size:13px}
+@media(max-width:850px){.release-title{grid-template-columns:76px minmax(0,1fr);gap:12px}.release-choices{grid-column:2}}
+@media(max-width:560px){#releaseForm{flex-wrap:wrap}#releaseQuery{flex-basis:100%}.release-choices{grid-column:1/-1}.release-option{grid-template-columns:minmax(0,1fr)}.magnet-actions{display:flex;flex-wrap:wrap}}

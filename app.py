@@ -14,7 +14,7 @@ BASE = Path(__file__).resolve().parent
 PORT = int(os.environ.get("REELROOM_PORT", "48372"))
 ORIGIN = f"http://127.0.0.1:{PORT}"
 TOKEN = secrets.token_hex(32)
-SERVICE_VERSION = 9
+SERVICE_VERSION = 10
 logging.basicConfig(filename=lib.HOME / "app.log", level=logging.WARNING)
 
 
@@ -206,6 +206,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self.host():
             return self.send({}, code=403)
         path = self.path.split("?")[0]
+        poster = re.fullmatch(r"/release-poster/(tt\d{4,12})\.jpg", path)
+        if poster:
+            try:
+                return self.send(releases.poster(poster[1]), "image/jpeg")
+            except (OSError, ValueError):
+                return self.send({}, code=404)
         if path.startswith("/media/"):
             return media.serve(self)
         if path == "/health":

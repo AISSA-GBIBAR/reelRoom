@@ -1,11 +1,14 @@
 """Search title metadata and hand user-selected releases to Windows."""
 
 import json
+import gzip
 import os
 import re
+from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
+import library as lib
 
 
 def fetch(url):
@@ -23,7 +26,7 @@ def title_search(kind, query):
     data = fetch(
         f"https://v3-cinemeta.strem.io/catalog/{kind}/top/search={quote(query, safe='')}.json"
     )
-    return [
+    titles = [
         {
             "id": v["id"],
             "title": v.get("name", ""),
@@ -32,6 +35,30 @@ def title_search(kind, query):
         for v in data["metas"]
         if re.fullmatch(r"tt\d+", v.get("id", ""))
     ]
+    wanted = {v["id"].encode(): v for v in titles}
+    snapshot = lib.HOME / "title.ratings.tsv.gz"
+    try:
+        if wanted and not snapshot.is_file():
+            lib.refresh_scores(for_discovery=True)
+        if wanted:
+            with gzip.open(snapshot, "rb") as stream:
+                for line in stream:
+                    imdb, _, rest = line.partition(b"\t")
+                    title = wanted.pop(imdb, None)
+                    if title is not None:
+                        score, votes = rest.split()
+                        title.update(score=float(score), votes=int(votes))
+                        if not wanted:
+                            break
+    except (OSError, EOFError, ValueError):
+        pass
+    return titles
+
+
+@lru_cache(maxsize=64)
+def poster(imdb):
+    data = lib.fetch(f"https://images.metahub.space/poster/small/{imdb}/img")
+    return (lib.ART / lib.save_image(data)).read_bytes()
 
 
 def episode_list(imdb):
@@ -64,15 +91,37 @@ def yts(imdb):
             name=m["title"],
             detail=" · ".join(
                 str(t[k])
-                for k in ("type", "video_codec", "audio_channels", "size")
+                for k in ("type", "video_codec", "audio_channels")
                 if t.get(k)
             ),
             provider="YTS",
+            size=t.get("size"),
+            seeds=t.get("seeds"),
+            peers=t.get("peers"),
+            uploaded=t.get("date_uploaded_unix") or t.get("date_uploaded"),
         )
         for m in data["data"].get("movies", [])
         if m.get("imdb_code") == imdb
         for t in m.get("torrents", [])
     ]
+
+
+def episode_scope(name):
+    """Read the uploader's release label. A file index alone says nothing about coverage."""
+    label = name.replace(".", " ").replace("_", " ")
+    if re.search(r"\b(complete series|series complete|all (?:\d+ )?seasons|entire series)\b", label, re.I):
+        return "Complete series (release label)"
+    seasons = re.search(r"\b(?:seasons?\s*|S)(\d{1,2})\s*[-–]\s*(?:S(?:eason)?\s*)?(\d{1,2})\b", label, re.I)
+    if seasons:
+        return f"Season pack · Seasons {int(seasons[1])}–{int(seasons[2])}"
+    if re.search(r"\bS\d{1,2}E\d{1,3}(?:[- ]?E\d{1,3}|-\d{1,3})\b", label, re.I):
+        return "Multiple episodes"
+    if re.search(r"\bS\d{1,2}[ .-]*E\d{1,3}\b|\b\d{1,2}x\d{1,3}\b|\bepisode\s*\d+", label, re.I):
+        return "Individual episode"
+    season = re.search(r"\b(?:season\s*|S)(\d{1,2})\b", label, re.I)
+    if season:
+        return f"Season {int(season[1])} pack (release label)"
+    return "Episode coverage unlisted"
 
 
 def indexed(kind, key):
@@ -87,13 +136,18 @@ def indexed(kind, key):
         source = re.search(r"⚙\ufe0f?\s*(YTS|TorrentGalaxy)\b", lines[-1], re.I)
         if not source:
             continue
+        seeds = re.search(r"👤\s*([\d,]+)", lines[-1])
+        size = re.search(r"💾\s*([\d.,]+\s*[KMGT]?i?B)\b", lines[-1], re.I)
         rows.append(
             dict(
                 hash=stream.get("infoHash"),
                 index=stream.get("fileIdx") if kind == "series" else None,
                 quality=stream.get("name", "").split("\n")[-1] or "Unknown quality",
                 name=lines[0],
-                detail=" · ".join(lines[1:-1] + [lines[-1][: source.start()].strip()]),
+                detail=" · ".join(lines[1:-1]),
+                size=size[1] if size else None,
+                seeds=int(seeds[1].replace(",", "")) if seeds else None,
+                scope=episode_scope(lines[0]) if kind == "series" else None,
                 provider=source[1] + " index",
             )
         )
