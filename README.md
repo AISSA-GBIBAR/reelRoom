@@ -1,11 +1,22 @@
 # Reelroom
 
-Double-click **Reelroom** on the Windows desktop. Select **Add video folder** and choose a folder. Repeat for other drives or folders. The first scan generates thumbnails in the background and can take time for a large collection.
+A personal Windows video library with two launch options. Both run the same interface and playback service on this PC and share folders, artwork, watch history, API settings and subtitle preferences.
+
+## Choose how to open Reelroom
+
+| Version | First setup | Launch |
+| --- | --- | --- |
+| Web | Extract the source ZIP to a permanent folder. Install Python 3.10+ with pip and Tk, then double-click `Install.cmd`. | **Reelroom** on your desktop opens the default browser. |
+| Desktop | Run `dist/Reelroom-Setup.exe` on x64 Windows with the Microsoft Edge WebView2 Runtime and .NET Framework 4.6.2 or newer. Python and FFmpeg are bundled. | **Reelroom Desktop** on your desktop or Start menu opens a dedicated window. |
+
+The installer is unsigned and installs for the current user under `%LOCALAPPDATA%\Programs\Reelroom`. It leaves the browser shortcut in place. To uninstall the desktop version, stop Reelroom in Settings, close the window, then use Windows Installed apps. The shared library data stays on disk. Install [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if Windows reports it missing.
+
+Select **Add video folder** and choose a folder. Repeat for other drives or folders. The first scan generates thumbnails in the background and can take time for a large collection.
 
 ## Using your library
 
 - Click a movie or clip to play it in Reelroom. For TV, open a series and season, then choose an episode. To use your Windows player, change **Settings → Open videos in** and save.
-- Type in the search box. Use ↑, ↓ and Enter to select a suggestion, or browse the matching cards. Escape closes suggestions.
+- Type in the library search box to see matching movies, series and episodes, with artwork and IMDb scores when available. Typing leaves your current page in place. Choose a row or use ↑, ↓ and Enter for details. Escape closes suggestions. Select Play or Resume when ready. Series details include season and episode choices. Back returns to the previous view. TMDB descriptions, genres and dates are cached after lookup.
 - Click the pencil to change a title, category, year, episode details or cover. On a series card, the pencil edits a representative episode. The whole-series checkbox applies the cover to current episodes. Edit individual episodes inside the series. Changes stay in the library database.
 - Use **Refresh** after adding or moving files. The desktop shortcut also checks for changes. If an external drive is offline, reconnect it and refresh. Removing a folder in Settings stops showing its files unless another selected folder includes them.
 - Close the tab to leave the local service available. Choose **Settings → Stop Reelroom** to quit. Relaunch with the shortcut.
@@ -20,11 +31,24 @@ Hover over the timeline to preview a frame and click to seek. The clock shows el
 
 **Next** opens the following local episode or movie. The bottom-center **Up next** arrow pauses playback while you browse covers. Closing the shelf restores the previous play or pause state. Closing a video saves its position. Movie and episode covers display **Resume** with the timestamp or **Completed** after playback reaches the end.
 
+Choose **Library settings → Playback and subtitles → Subtitle appearance** to style captions before watching. The preview uses a sample background here and a paused frame inside the player. Appearance changes save as you change each control. Use **Save playback settings** for language, player and time intervals.
+
 Open **Subtitles** to search SubDL or upload an SRT, VTT, ASS or SSA file. Arabic is the default language. Change it in Settings. On opening a movie or episode, Reelroom checks for a saved selection and a matching language file beside the video, then searches SubDL. Automatic downloads require a matching release filename. For other versions, select a result manually. Adjust caption size, color, background, opacity and width in the player settings. **Earlier** and **Later** shift the current track by half a second by default. The step is adjustable, and Reelroom remembers the offset for that file and language.
 
 SubDL receives the title or IMDb ID and the season and episode numbers for TV. Its API key and selected subtitle cues are stored locally. Saved subtitles and uploaded files work offline.
 
-Playback uses the browser decoder when possible. With **Original mix**, the player keeps compatible audio untouched, including while converting the picture. For other tracks it prefers lossless FLAC when supported, with high-bitrate AAC as a fallback. Conversion retains the source channel layout where the codec supports it. The speakers, Windows sound configuration and browser determine the channels you hear. Converting object-based audio can lose its spatial metadata. HDR output depends on browser, codec and screen support. Software conversion tone-maps supported HDR material to SDR.
+### Choosing the sound
+
+Open the player gear → **Audio & subtitles**. Choose a source track, then a sound mode. Check the Info button for the stream and the actual audio delivery. The source files stay unchanged.
+
+| Mode | Best use |
+| --- | --- |
+| Original mix (default) | Preserve the original balance and dynamic range. |
+| Cinema clarity | Gently reduce low-mid buildup, lift speech and treble, and limit peaks. Try this first for muffled dialogue. |
+| Dialogue boost | Emphasize voices more strongly and reduce low rumble. |
+| Night listening | Compress loud peaks for quieter viewing. |
+
+Processing cannot restore missing source detail. Playback uses the browser decoder when possible. With **Original mix**, the player keeps compatible audio untouched, including while converting the picture. For other tracks it prefers lossless FLAC when supported, with high-bitrate AAC as a fallback. Conversion retains the source channel layout where the codec supports it. The speakers, Windows sound configuration and browser determine the channels you hear. Converting object-based audio can lose its spatial metadata. HDR output depends on browser, codec and screen support. Software conversion tone-maps supported HDR material to SDR.
 
 The top-right **Info** button shows the source streams and how the current audio is delivered. The transparent controls along the bottom move between titles, skip by your chosen interval and play or pause. **Subtitle appearance** pauses the video and shows a live sample of the selected colors, background opacity, width and size. Closing the preview restores the previous playback state.
 
@@ -32,7 +56,9 @@ The top-right **Info** button shows the source streams and how the current audio
 
 Open **Find torrents** to browse trending and top titles. The genre selector ranks the current genre catalogue by IMDb score. Choose a poster or type a title and use the arrow keys and Enter to select a suggestion. Clear the field to return to browsing.
 
-TV searches list all seasons and episodes, including specials. Filter by season or episode, then expand an episode to compare releases. Reelroom checks the wider Torrentio index for TV and checks YTS and indexed YTS and TorrentGalaxy releases for movies. Missing peer counts or dates appear as **Unlisted**. Pack descriptions come from release names. The file size on a TV result can refer to the selected episode. **Episode magnet** passes its file index when available. **Full pack magnet** sends the entire torrent. Your Windows client controls file selection, destination and automatic start. Add its download folder to Reelroom to index completed videos.
+Filter results by quality and listed language, then sort by seeds or file size. TV results skip season zero, episode zero and episodes with no releases. Choose **Full season packs only** to see torrents indexed for every numbered episode in a season. The estimated size sums the listed episode sizes. **Full season magnet** opens the whole torrent, which can include extras or additional seasons. **Episode magnet** passes a file index when available. Your Windows client controls selection, destination and automatic start.
+
+**ⓘ** shows release language, audio and subtitle tags. When available, Reelroom retrieves torrent metadata from iTorrents, checks its info hash and lists each file and size. The file list can identify separate subtitle and audio files. Embedded tracks depend on the source video. Missing details appear as **Unlisted**. Add your download folder to Reelroom to index completed videos.
 
 ## Covers and privacy
 
@@ -58,7 +84,45 @@ Keep the project folder in place. To reinstall or move it, stop the service, ins
 
 The app listens only on 127.0.0.1 port 48372. The database, cached images and app.log are in %LOCALAPPDATA%\Reelroom. Stop the service before backing up this folder. Removed entries and artwork are retained for reconnection. If a video fails to launch, check its Windows default app and whether the drive is connected.
 
-## Developer checks
+## Project structure and technologies
 
-With Google Chrome installed, run `python -m pip install playwright`, then `python verify.py` and `python verify_player.py`. These checks use temporary libraries and generated videos. They cover scanning, Windows playback dispatch, browser playback, HDR conversion, subtitle selection and viewing history.
+| Path | Responsibility |
+| --- | --- |
+| `app.py` | Browser entry point, packaged service and native folder picker dispatch. |
+| `frontend/index.html` | Shared HTML5 interface, dialogs and video element. |
+| `frontend/scripts/` | Vanilla JavaScript. `ui.js` manages library, navigation and search. `player.js` manages playback, progress and captions. `releases.js` manages catalogue and release browsing. |
+| `frontend/styles/`, `frontend/assets/` | Responsive CSS by feature, icons and artwork. |
+| `backend/server.py` | Python loopback HTTP server, static files, session and origin checks, JSON actions. |
+| `backend/library.py` | SQLite catalogue, scan worker, classification, artwork, title details and IMDb data. Pillow processes images. |
+| `backend/media.py`, `backend/playback.py` | FFmpeg stream inspection, playback preferences, browser streaming, conversion, audio filters and progress handling. |
+| `backend/subtitles.py`, `backend/picker.py` | Subtitle selection, parsing, offsets and SubDL. Tk opens the native Windows folder dialog. |
+| `backend/discovery.py`, `backend/releases.py` | Discovery shelves, release searches, bencodepy torrent metadata checks and Windows magnet handoff. |
+| `windows/` | PowerShell web shortcut and C# WinForms desktop host using WebView2. |
+| `packaging/windows/` | Desktop build and NSIS per-user installer definition. |
+| `tests/` | Isolated Chrome and WebView2 integration checks using Playwright and generated video files. |
 
+The desktop host starts the bundled local service when needed and embeds the same page used by the browser. The service validates requests, reads local files and returns JSON, images or media streams. No Node.js server or cloud account is needed for local playback. Browser and WebView2 codec support may differ. External links use the Windows browser.
+
+## Development and builds
+
+Run from the extracted project root in PowerShell with x64 Python. Chrome is used for browser tests.
+
+```powershell
+python -m pip install -r requirements.txt
+python app.py
+```
+
+For a separate test library set `REELROOM_HOME` to an empty directory and `REELROOM_PORT` to a free port in that shell before launching. Use `python app.py --no-browser` for service-only mode. Refresh the page for frontend changes. Stop the service and relaunch after backend changes.
+
+```powershell
+python -m pip install playwright pyinstaller==6.22.3
+python -m tests.verify
+python -m tests.verify_player
+python packaging/windows/build.py
+python -m tests.verify_desktop
+python packaging/source.py
+```
+
+The Windows build uses curl.exe and tar.exe to fetch and unpack checksum-pinned WebView2 SDK and NSIS tools, the .NET Framework x64 C# compiler to build the host and PyInstaller to bundle the service. Intermediate files are in `build/`. Keep all files in `build/desktop/` together for local testing. Distribute `dist/Reelroom-Setup.exe` for desktop installation or `Reelroom.zip` for the browser and source code. The source archive excludes local settings, media, build products and credentials.
+
+If the page loses its connection, reopen the shortcut. If artwork is missing, check the configured keys and connection, then Refresh. For failed scans, inspect `%LOCALAPPDATA%\Reelroompp.log`. Avoid sharing the database, logs or API keys publicly.

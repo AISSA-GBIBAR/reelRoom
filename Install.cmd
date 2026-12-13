@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 python -m pip install -r requirements.txt || goto failed
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0shortcut.ps1" || goto failed
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0windows\shortcut.ps1" || goto failed
 echo Reelroom is ready. Double-click Reelroom on your desktop.
 pause
 exit /b 0
