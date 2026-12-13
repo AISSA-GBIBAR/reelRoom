@@ -49,6 +49,7 @@
             <small id="status" role="status"></small>
           </div>
           <div class="actions">
+            <button id="findReleases" type="button"><span data-icon="search"></span>Find torrents</button>
             <button data-act="refresh">
               <span data-icon="refresh"></span>Refresh</button
             ><button data-act="add">
@@ -59,6 +60,12 @@
         <div id="content"></div>
       </section>
     </main>
+    <dialog id="releaseDialog" aria-labelledby="releaseHeading">
+      <div class="dialoghead"><h2 id="releaseHeading">Find torrents</h2><button data-close aria-label="Close torrent search">×</button></div>
+      <form id="releaseForm"><label>Title<input id="releaseQuery" type="search" maxlength="200" required></label>
+        <div class="release-search"><select id="releaseKind" aria-label="Title type"><option value="movie">Movies</option><option value="series">TV series</option></select><button class="red">Search</button></div></form>
+      <p id="releaseStatus" role="status"></p><div id="releaseResults"></div>
+    </dialog>
     <dialog id="settings">
       <div class="dialoghead">
         <h2>Library settings</h2>
@@ -184,17 +191,29 @@
       <video id="screen" playsinline preload="metadata"></video>
       <canvas id="seekFrame" aria-hidden="true" hidden></canvas>
       <div id="captionBox" aria-live="off"><span id="captionText" dir="auto"></span></div>
-      <header class="cinema-top"><button type="button" data-p="exit" aria-label="Back to library">‹</button><div><small id="playingKind"></small><h2 id="playingTitle"></h2></div><button type="button" id="controlLock" data-p="lock" title="Lock controls" aria-label="Lock controls" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></button></header>
+      <header class="cinema-top">
+        <button type="button" data-p="exit" aria-label="Back to library" title="Back to library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h15"/></svg></button>
+        <div class="now-title"><small id="playingKind"></small><h2 id="playingTitle"></h2><div id="techBadges"></div></div>
+        <button type="button" id="controlLock" data-p="lock" title="Lock controls" aria-label="Lock controls" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></button>
+        <button type="button" data-p="info" title="Video information" aria-label="Video information" aria-expanded="false" aria-controls="playerDrawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-11v2"/></svg></button>
+      </header>
+      <div class="center-transport" role="group" aria-label="Playback controls">
+        <button data-p="previous" aria-label="Play previous title" title="Previous title"></button>
+        <button data-p="rewind" aria-label="Skip backward"></button>
+        <button data-p="toggle" aria-label="Play or pause"></button>
+        <button data-p="forward" aria-label="Skip forward"></button>
+        <button data-p="next" aria-label="Play next title" title="Next title"></button>
+      </div>
       <div id="cinemaMessage" role="status" hidden></div>
       <div class="cinema-bottom">
-        <div class="progress-line"><input id="timeline" type="range" min="0" max="100" step=".01" value="0" aria-label="Playback position"><div id="hoverFrame" hidden><img alt=""><span></span></div></div>
-        <div class="transport">
-          <button data-p="toggle" aria-label="Play or pause"></button>
-          <button data-p="rewind" aria-label="Skip backward"></button><button data-p="forward" aria-label="Skip forward"></button>
-          <button data-p="next" aria-label="Play next title"></button>
-          <button data-p="mute" aria-label="Mute or unmute"></button><input id="loudness" aria-label="Volume" type="range" min="0" max="1" step=".01">
-          <span id="playedClock">0:00 / 0:00</span><span id="leftClock"></span>
-          <div class="transport-end"><button data-p="subs" aria-label="Subtitles" title="Subtitles (C)"></button><button data-p="preferences" aria-label="Player settings" title="Player settings" aria-controls="playerDrawer" aria-expanded="false"></button><button data-p="full" aria-label="Toggle fullscreen" title="Fullscreen (F)"></button></div>
+        <div class="player-dock">
+          <div class="player-times"><span id="playedClock">0:00 / 0:00</span><span id="leftClock" title="Time remaining"></span></div>
+          <div class="progress-line"><input id="timeline" type="range" min="0" max="100" step=".01" value="0" aria-label="Playback position"><div id="hoverFrame" hidden><img alt=""><span></span></div></div>
+          <div class="transport">
+            <button data-p="quick-toggle" aria-label="Pause playback"></button>
+            <button data-p="mute" aria-label="Mute or unmute"></button><input id="loudness" aria-label="Volume" type="range" min="0" max="1" step=".01">
+            <div class="transport-end"><button data-p="subs" aria-label="Subtitles" title="Subtitles (C)"></button><button data-p="preferences" aria-label="Player settings" title="Player settings" aria-controls="playerDrawer" aria-expanded="false"></button><button data-p="full" aria-label="Toggle fullscreen" title="Fullscreen (F)"></button></div>
+          </div>
         </div>
         <button class="queue-toggle" data-p="queue" aria-label="Show up next" title="Up next" aria-controls="queueDrawer" aria-expanded="false"></button>
       </div>
@@ -207,10 +226,12 @@
         <div id="subResults"></div>
         <div class="timing-row"><button data-p="earlier">Earlier</button><output id="offsetValue">0.0 s</output><button data-p="later">Later</button></div>
       </section>
-      <section id="playerDrawer" class="cinema-panel" aria-label="Player settings" hidden><div class="panel-head"><h3>Player settings</h3><button data-p="dismiss" aria-label="Close player settings">×</button></div>
+      <section id="playerDrawer" class="cinema-panel" aria-labelledby="watchHeading" hidden><div class="panel-head"><h3 id="watchHeading">Player settings</h3><button data-p="dismiss" aria-label="Close watch panel">×</button></div>
+        <div class="watch-tabs" role="group" aria-label="Watch settings"><button data-pane="playback">Playback</button><button data-pane="audio">Audio &amp; subtitles</button><button data-pane="tech">Video info</button></div>
+        <div data-content="playback">
         <label>Skip forward and backward (seconds)<input id="playerSkip" type="number" min=".1" max="86400" step="any" required></label>
         <label>Playback speed<select id="speedChoice"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">Normal (1×)</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="3">3×</option></select></label>
-        <label>Audio track<select id="audioChoice"></select></label>
+        </div><div data-content="audio" hidden><label>Audio track<select id="audioChoice"></select></label>
         <label>Sound mode<select id="soundChoice"><option value="original">Original mix</option><option value="night">Night listening</option><option value="dialogue">Dialogue boost</option></select></label>
         <details><summary>Subtitle appearance and timing</summary>
           <label>Subtitle text size <input id="subSize" type="range" min="12" max="80"></label>
@@ -219,7 +240,9 @@
           <label>Background opacity <input id="subAlpha" type="range" min="0" max="1" step=".05"></label>
           <label>Shift step (seconds)<input id="subStep" type="number" min=".01" max="3600" step="any"></label>
         </details>
-        <details><summary>Video and audio information</summary><div id="mediaDetails"></div></details>
+        </div>
+        <div data-content="tech" hidden><p id="audioDelivery"></p><div id="mediaDetails"></div></div>
+        <div id="panelNext" hidden><small>Up next</small><button data-p="panel-next"><img alt="" hidden><span></span></button></div>
       </section>
       <section id="queueDrawer" class="cinema-panel" aria-label="Up next" hidden><div class="panel-head"><h3>Up next</h3><div class="queue-actions"><button data-p="queue-prev" aria-label="Scroll titles left">‹</button><button data-p="queue-more" aria-label="Scroll titles right">›</button><button data-p="dismiss" aria-label="Close up next">×</button></div></div><div id="queueList"></div></section>
       <button id="externalFallback" data-p="external" hidden>Open in Windows player</button>

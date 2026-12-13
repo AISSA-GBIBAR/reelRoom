@@ -9,6 +9,7 @@
     rewind: "M9 4L4 8l5 3 M5 8a9 9 0 1 1-1 8",
     forward: "M15 4l5 4-5 3 M19 8a9 9 0 1 0 1 8",
     next: "M4 4l12 8-12 8z M19 4v16",
+    previous: "M20 4 8 12l12 8z M5 4v16",
     mute: "M3 9h4l5-5v16l-5-5H3z M15 8q6 4 0 8 M18 5q9 7 0 14",
     silent: "M3 9h4l5-5v16l-5-5H3z M16 9l5 6m0-6-5 6",
     subs: "M2 4h20v14H9l-5 3v-3H2z M6 9h4m3 0h5M6 13h8m2 0h2",
@@ -22,6 +23,7 @@
     return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="${["play", "pause", "next"].includes(name) ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${shape[name]}"/></svg>`;
   }
   [
+    "previous",
     "rewind",
     "forward",
     "next",
@@ -175,12 +177,13 @@
     if (!find("queueDrawer").hidden)
       button("queue").focus({ preventScroll: true });
     if (!find("playerDrawer").hidden)
-      button("preferences").focus({ preventScroll: true });
+      button(find("playerDrawer").dataset.view === "info" ? "info" : "preferences").focus({ preventScroll: true });
     find("queueDrawer").hidden = true;
     find("subDrawer").hidden = true;
     find("playerDrawer").hidden = true;
     button("queue").setAttribute("aria-expanded", "false");
     button("preferences").setAttribute("aria-expanded", "false");
+    button("info").setAttribute("aria-expanded", "false");
     if (resume) {
       active.wantPlay = true;
       video.play().catch(() => {});
@@ -208,10 +211,10 @@
     }
     return queue;
   }
-  function nextItem() {
+  function nextItem(direction = 1) {
     if (!active) return null;
     const queue = queueFor(active.item);
-    return queue[queue.findIndex((x) => x.id === active.item.id) + 1];
+    return queue[queue.findIndex((x) => x.id === active.item.id) + direction];
   }
   function queuePanel() {
     const opening = find("queueDrawer").hidden;
@@ -277,8 +280,10 @@
     for (const [name, label] of [
       ["rewind", "Backward"],
       ["forward", "Forward"],
-    ])
+    ]) {
       button(name).title = `${label} ${opts.skip}s`;
+      button(name).dataset.caption = `${opts.skip}s ${name === "rewind" ? "back" : "forward"}`;
+    }
     const ofs = active?.track?.offset || 0;
     find("offsetValue").textContent =
       (ofs > 0 ? "+" : "") + Number(ofs.toFixed(3)) + " s";
@@ -319,10 +324,13 @@
     find("playedClock").textContent = `${clock(position)} / ${clock(duration)}`;
     find("leftClock").textContent = `−${clock(duration - position)}`;
     button("toggle").innerHTML = glyph(video.paused ? "play" : "pause");
+    button("quick-toggle").innerHTML = glyph(video.paused ? "play" : "pause");
+    button("quick-toggle").setAttribute("aria-label", video.paused ? "Play video" : "Pause playback");
     button("mute").innerHTML = glyph(
       video.muted || !video.volume ? "silent" : "mute",
     );
     button("next").disabled = !nextItem();
+    button("previous").disabled = !nextItem(-1);
     captions();
   }
   function report(close = false, ended = false, keepalive = false) {
@@ -427,7 +435,16 @@
     el.defaultPlaybackRate = el.playbackRate = Number(opts.speed || 1);
     el.muted = s.muted;
     find("loudness").value = el.volume;
-    el.src = `/media/${s.token}/${mode === "native" ? "native" : `stream?at=${target.toFixed(3)}&copy=${mode === "remux" ? 1 : 0}&audio=${s.audioIndex}&sound=${opts.sound}`}`;
+    const codec = s.audioCodecs[s.audioIndex];
+    const copyMime = {aac:"mp4a.40.2",mp3:"mp3",ac3:"ac-3",eac3:"ec-3",flac:"flac",alac:"alac",opus:"opus"}[codec];
+    const supportsAudio = (value) => value && el.canPlayType(`audio/mp4; codecs="${value}"`);
+    let encoding = "aac";
+    if (!s.compatAudio && opts.sound === "original" && supportsAudio(copyMime)) encoding = "copy";
+    else if (!s.compatAudio && supportsAudio("flac")) encoding = "flac";
+    find("audioDelivery").textContent = !codec ? "No audio track" :
+      (mode === "native" || encoding === "copy" ? "Original audio · " + codec.toUpperCase() :
+        encoding === "flac" ? "Lossless FLAC conversion" : "High-bitrate AAC conversion");
+    el.src = `/media/${s.token}/${mode === "native" ? "native" : `stream?at=${target.toFixed(3)}&copy=${mode === "remux" ? 1 : 0}&audio=${s.audioIndex}&sound=${opts.sound}&encoding=${encoding}`}`;
     message(seeking ? "" : "Loading video…");
     const listen = (ev, cb) =>
       el.addEventListener(ev, () => {
@@ -497,6 +514,11 @@
       wake();
     });
     listen("error", () => {
+      if (mode !== "native" && encoding !== "aac" && !s.compatAudio) {
+        s.compatAudio = true;
+        source(Math.max(target, current()), mode, s.wantPlay, seeking);
+        return;
+      }
       if (mode !== "convert") {
         const nextMode =
           mode === "native" && s.canCopy && target === 0 ? "remux" : "convert";
@@ -548,6 +570,7 @@
     message("Opening video…");
     find("playingTitle").textContent = v.title;
     find("playingKind").textContent = detail(v);
+    find("techBadges").replaceChildren();
     try {
       const info = await api("player-start", { id: v.id });
       if (n !== generation) {
@@ -593,6 +616,12 @@
           trackSelect.add(new Option(`${index + 1} · ${track}`, index)),
       );
       trackSelect.disabled = info.tracks.length < 2;
+      for (const text of [info.resolution, info.hdr ? "HDR" : "SDR", info.vc.toUpperCase(), info.fileType]) {
+        if (!text) continue;
+        const tag = document.createElement("span");
+        tag.textContent = text;
+        find("techBadges").append(tag);
+      }
       find("speedChoice").value = opts.speed;
       find("soundChoice").value = opts.sound;
       find("mediaDetails").replaceChildren();
@@ -628,6 +657,24 @@
         ? "remux"
         : "convert";
   }
+  function watchPane(name) {
+    find("watchHeading").textContent = name === "tech" ? "Video information" : "Player settings";
+    for (const tab of find("playerDrawer").querySelectorAll("[data-pane]"))
+      tab.setAttribute("aria-pressed", String(tab.dataset.pane === name));
+    for (const panel of find("playerDrawer").querySelectorAll("[data-content]"))
+      panel.hidden = panel.dataset.content !== name;
+  }
+  for (const tab of find("playerDrawer").querySelectorAll("[data-pane]"))
+    tab.onclick = () => watchPane(tab.dataset.pane);
+  function panelNext() {
+    const next = nextItem(), panel = find("panelNext");
+    panel.hidden = !next;
+    if (!next) return;
+    panel.querySelector("span").textContent = next.title + " · " + detail(next);
+    const img = panel.querySelector("img");
+    img.hidden = !next.art;
+    if (next.art) img.src = "/art/" + next.art;
+  }
   find("speedChoice").onchange = async (e) => {
     const speed = Number(e.target.value);
     video.defaultPlaybackRate = video.playbackRate = speed;
@@ -642,6 +689,7 @@
     const at = current(),
       play = active.ready ? !video.paused : active.wantPlay;
     active.audioIndex = Number(find("audioChoice").value);
+    active.compatAudio = false;
     holdFrame();
     source(at, audioMode(), play, true);
   }
@@ -871,11 +919,13 @@
     find("controlLock").setAttribute("aria-pressed", String(locked));
     find("controlLock").title = locked ? "Unlock controls" : "Lock controls";
     dialog.querySelector(".cinema-bottom").inert = locked;
+    dialog.querySelector(".center-transport").inert = locked;
     if (locked) dismiss();
     wake();
   }
   dialog.oncancel = (e) => {
     e.preventDefault();
+    if (dialog.classList.contains("locked")) { wake(); return; }
     if (
       !find("subDrawer").hidden ||
       !find("queueDrawer").hidden ||
@@ -952,6 +1002,7 @@
         return;
       }
       switch (action) {
+        case "quick-toggle":
         case "toggle":
           if (!find("queueDrawer").hidden) {
             dismiss();
@@ -968,8 +1019,12 @@
         case "full":
           await full();
           break;
+        case "panel-next":
         case "next":
           await open(nextItem());
+          break;
+        case "previous":
+          await open(nextItem(-1));
           break;
         case "queue":
           queuePanel();
@@ -984,12 +1039,17 @@
             behavior: "smooth",
           });
           break;
+        case "info":
         case "preferences": {
-          const show = find("playerDrawer").hidden;
+          const drawer = find("playerDrawer");
+          const show = drawer.hidden || drawer.dataset.view !== action;
           dismiss();
-          find("playerDrawer").hidden = !show;
-          button("preferences").setAttribute("aria-expanded", String(show));
-          if (show) find("playerSkip").focus();
+          drawer.dataset.view = action;
+          drawer.hidden = !show;
+          button(action).setAttribute("aria-expanded", String(show));
+          watchPane(action === "info" ? "tech" : "playback");
+          if (show) panelNext();
+          if (show) (action === "info" ? drawer.querySelector("[data-p=dismiss]") : find("playerSkip")).focus();
           break;
         }
         case "subs": {

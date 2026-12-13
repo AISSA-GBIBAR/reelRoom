@@ -81,24 +81,24 @@ async function api(path, data = {}) {
 function titles(historyOnly = false) {
   const versions = new Map();
   for (const file of state.items) {
-    if (
-      historyOnly &&
-      (!file.opened || file.finished || file.hiddenFromContinue)
-    )
-      continue;
     const key = file.versionKey || file.id;
     if (!versions.has(key)) versions.set(key, []);
     versions.get(key).push(file);
   }
-  const list = Array.from(versions.values(), (files) => {
-    files.sort(
+  const list = [];
+  for (const files of versions.values()) {
+    const candidates = historyOnly
+      ? files.filter((v) => v.opened && !v.finished && !v.hiddenFromContinue)
+      : files;
+    if (!candidates.length) continue;
+    candidates.sort(
       (a, b) =>
         Number(b.available) - Number(a.available) ||
         b.opened - a.opened ||
         a.id - b.id,
     );
-    return { ...files[0], copies: files.length };
-  });
+    list.push({ ...candidates[0], copies: files.length });
+  }
   const collections = new Map();
   const familyNames = new Set(list.map((v) => v.collection));
   for (const v of list.filter((x) => x.collection)) {
@@ -175,18 +175,18 @@ function rating(v) {
     return '<span class="imdb missing" title="No verified IMDb match">IMDb · Unavailable</span>';
   const score =
     typeof info.score === "number" ? info.score.toFixed(1) + "/10" : "Unrated";
-  const label = esc(v.title + " on IMDb · " + score);
   const votes = Number.isFinite(info.votes)
-    ? ` · ${info.votes.toLocaleString()} votes`
+    ? `${info.votes.toLocaleString()} ${info.votes === 1 ? "vote" : "votes"}`
     : "";
-  return `<a class="imdb" href="https://www.imdb.com/title/${info.id}/" target="_blank" rel="noopener noreferrer" aria-label="${label}${votes}" title="${label}${votes}"><b>IMDb</b> ${score}${votes} <span aria-hidden="true">↗</span></a>`;
+  const label = esc([v.title + " on IMDb", score, votes].filter(Boolean).join(" · "));
+  return `<a class="imdb" href="https://www.imdb.com/title/${info.id}/" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}"><span class="imdb-score"><b>IMDb</b> ${score} <span aria-hidden="true">↗</span></span>${votes ? `<span class="imdb-votes">${votes}</span>` : ""}</a>`;
 }
 function watchBadge(v) {
   if (v.group || (!v.finished && !(v.position > 0))) return "";
   return `<span class="watch-badge">${v.finished ? "✓ Completed" : "Resume · " + timeLabel(v.position)}</span>`;
 }
 function cover(v) {
-  return `<span class="poster">${v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}${v.available === false ? '<span class="offline-label">Unavailable on your drives</span>' : ""}${watchBadge(v)}<span class="play-overlay" aria-hidden="true">${icon("play")}</span></span>`;
+  return `<span class="poster">${v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}${watchBadge(v)}${v.available === false ? "" : `<span class="play-overlay" aria-hidden="true">${icon("play")}</span>`}</span>`;
 }
 function card(v, history = false) {
   const versions =
@@ -195,12 +195,14 @@ function card(v, history = false) {
       : "";
   const remove =
     history === true
-      ? `<button class="edit" data-act="dismiss-watching" data-id="${v.id}" aria-label="Remove ${esc(v.title)} from Continue watching" title="Remove from Continue watching">×</button>`
-      : `<button class="edit" aria-label="Edit ${esc(v.title)}" title="Edit details" data-act="edit" data-id="${v.id}" data-group="${!!v.group}">${icon("edit")}</button>`;
+      ? `<button data-act="dismiss-watching" data-id="${v.id}" aria-label="Remove ${esc(v.title)} from Continue watching" title="Remove from Continue watching">×</button>`
+      : "";
+  const edit = `<button class="edit" aria-label="Edit ${esc(v.title)}" title="Edit details" data-act="edit" data-id="${v.id}" data-group="${!!v.group}">${icon("edit")}</button>`;
+  const status = v.available === false ? '<span class="offline-label">Unavailable on your drives</span>' : "";
   const part = v.part
     ? `<span class="part" title="${esc(v.collection)} · Release order">${v.part}</span>`
     : "";
-  return `<article class="${v.available === false ? "unavailable" : ""}"><button class="card" data-act="${v.group ? "series" : "play"}" data-id="${v.id}" title="${esc(v.title)}">${cover(v)}${part}<b>${esc(v.title)}</b><small>${esc(detail(v))}</small></button>${rating(v)}${versions}${remove}</article>`;
+  return `<article class="${v.available === false ? "unavailable" : ""}"><button class="card" data-act="${v.group ? "series" : "play"}" data-id="${v.id}" title="${esc(v.title)}">${cover(v)}${part}${status}<b>${esc(v.title)}</b><small>${esc(detail(v))}</small></button>${rating(v)}${versions}<div class="card-tools">${remove}${edit}</div></article>`;
 }
 function matches() {
   const q = norm(search.value);
@@ -354,10 +356,10 @@ function libraryRow(name, entries) {
   const cards = entries
     .filter((v) => v.available)
     .map((v) => card(v, name === continueName));
-  if (missing.length)
-    cards.push(
-      `<button class="offline-divider" data-act="offline" data-name="${esc(name)}">${missing.length} unavailable<br>View cached covers ›</button>`,
-    );
+  if (missing.length) {
+    if (cards.length) cards.push('<div class="offline-divider" role="separator" aria-orientation="vertical" aria-label="Unavailable on your drives"></div>');
+    for (const v of missing) cards.push(card(v, name === continueName));
+  }
   return shelf(name, cards, {
     wide: name === kinds[2],
     action: `<button data-act="nav" data-name="${esc(name)}">View all (${entries.length}) ›</button>`,
@@ -546,11 +548,6 @@ function edit(v, group) {
 }
 async function run(a, id, name, group) {
   const v = item(id);
-  if (a === "offline") {
-    await run("nav", 0, name);
-    $("#unavailable")?.scrollIntoView({ block: "start" });
-    return;
-  }
   if (a === "dismiss-watching") {
     await api(a, { id });
     await load(true);
@@ -791,6 +788,97 @@ form.onsubmit = async (e) => {
     toast(e.message);
   }
 };
+const releaseDialog = $("#releaseDialog"), releaseResults = $("#releaseResults"),
+  releaseStatus = $("#releaseStatus");
+let releaseRequest = 0;
+$("#findReleases").onclick = () => {
+  if (search.value) $("#releaseQuery").value = search.value;
+  releaseDialog.showModal();
+  $("#releaseQuery").focus();
+};
+releaseDialog.onclose = () => {
+  releaseRequest++;
+  releaseResults.replaceChildren();
+  releaseStatus.textContent = "";
+};
+$("#releaseKind").onchange = () => {
+  releaseRequest++;
+  releaseResults.replaceChildren();
+  releaseStatus.textContent = "";
+};
+$("#releaseForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const request = ++releaseRequest, kind = $("#releaseKind").value;
+  releaseResults.replaceChildren();
+  releaseStatus.textContent = "Searching titles…";
+  try {
+    const {titles} = await api("release-search", {kind, query: $("#releaseQuery").value});
+    if (request !== releaseRequest) return;
+    releaseStatus.textContent = titles.length ? "Choose a title to see releases." : "No matching titles.";
+    for (const title of titles) {
+      const choice = document.createElement("button");
+      choice.textContent = [title.title, title.year].filter(Boolean).join(" · ");
+      choice.onclick = async () => {
+        const current = ++releaseRequest;
+        releaseResults.replaceChildren();
+        const back = document.createElement("button");
+        back.textContent = "‹ Search results";
+        back.onclick = () => $("#releaseForm").requestSubmit();
+        const heading = document.createElement("h3");
+        heading.textContent = choice.textContent;
+        releaseResults.append(back, heading);
+        const rows = document.createElement("div");
+        if (kind === "series") {
+          releaseStatus.textContent = "Loading episodes…";
+          try {
+            const {episodes} = await api("release-episodes", {id: title.id});
+            if (current !== releaseRequest) return;
+            if (!episodes.length) { releaseStatus.textContent = "No episodes listed."; return; }
+            const select = document.createElement("select");
+            select.setAttribute("aria-label", "Episode");
+            for (const ep of episodes)
+              select.add(new Option(`S${ep.season} E${ep.episode} · ${ep.title}`, `${ep.season}:${ep.episode}`));
+            const firstRegular = episodes.find((ep) => ep.season > 0 && ep.episode > 0);
+            if (firstRegular) select.value = `${firstRegular.season}:${firstRegular.episode}`;
+            releaseResults.append(select, rows);
+            select.onchange = () => showReleases(kind, title.id, select.value, rows);
+            select.onchange();
+          } catch (e) { if (current === releaseRequest) releaseStatus.textContent = e.message; }
+        } else {
+          releaseResults.append(rows);
+          showReleases(kind, title.id, "", rows);
+        }
+      };
+      releaseResults.append(choice);
+    }
+  } catch (e) { if (request === releaseRequest) releaseStatus.textContent = e.message; }
+};
+async function showReleases(kind, id, episode, rows) {
+  const request = ++releaseRequest;
+  rows.replaceChildren();
+  releaseStatus.textContent = "Checking available qualities…";
+  try {
+    const result = await api("release-options", {kind, id, episode});
+    if (request !== releaseRequest) return;
+    releaseStatus.textContent = [result.releases.length ? "Choose a release to open in your torrent app." : "No releases found.", result.notice].filter(Boolean).join(" ");
+    for (const release of result.releases) {
+      const btn = document.createElement("button");
+      const label = document.createElement("strong"), detail = document.createElement("small");
+      label.textContent = release.quality + " · " + release.provider;
+      detail.textContent = [release.name, release.detail].filter(Boolean).join(" · ");
+      btn.append(label, detail);
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          await api("release-open", {hash: release.hash, name: release.name, index: release.index});
+          if (request === releaseRequest) releaseStatus.textContent = "Sent to your Windows torrent app.";
+        } catch (e) { if (request === releaseRequest) releaseStatus.textContent = e.message; }
+        finally { btn.disabled = false; }
+      };
+      rows.append(btn);
+    }
+  } catch (e) { if (request === releaseRequest) releaseStatus.textContent = e.message; }
+}
 if (location.search === "?launch") {
   history.replaceState(null, "", "/");
   api("launch").catch((e) => toast(e.message));

@@ -355,15 +355,28 @@ article {
 .card b {
   margin-top: 10px;
 }
-.edit {
+.card-tools {
   position: absolute;
   right: 8px;
   top: 8px;
-  padding: 7px;
-  background: #090910cb;
+  display: grid;
+  gap: 5px;
 }
-.edit:hover {
+.card-tools button {
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  background: #111218ec;
+  font-size: 22px;
+}
+.card-tools button:hover {
   background: #d82c43;
+}
+@media (hover: hover) and (pointer: fine) {
+  article:not(:hover):not(:focus-within) :is(.card-tools,.versions) {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 .wide .poster {
   aspect-ratio: 16/9;
@@ -559,7 +572,12 @@ a {
   }
 }
 
-.imdb{display:inline-flex;align-items:center;gap:6px;margin:6px 0 2px;color:#f5d879;text-decoration:none;font-size:13px;font-weight:650}
+.imdb{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;margin:6px 0 2px;color:#f5d879;text-decoration:none;font-size:13px;font-weight:650}
+.imdb-score{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.imdb-votes{color:#a6a7b4;font-size:11px;font-weight:400;line-height:1.4}
+#hero .imdb{flex-direction:row;align-items:center;gap:6px}
+#hero .imdb-votes{font:inherit;color:#b7b7c0}
+#hero .imdb-votes::before{content:"· ";}
 .imdb b{color:#181608;background:#f5c518;border-radius:3px;padding:1px 4px;font-size:11px;letter-spacing:-.3px}
 .imdb:hover{text-decoration:underline}.imdb.missing{font-weight:400;color:#a6a7b4;font-size:12px}
 
@@ -598,12 +616,11 @@ a {
 @media(prefers-reduced-motion:reduce){.play-overlay,.card{transition:none}}
 
 .chart-link{color:#efcf72;font-size:13px;text-decoration:none}.chart-link:hover{text-decoration:underline}.discovery-empty{margin:24px 0}.discovery-empty .rowhead{margin-bottom:4px}
-.versions,.offline-label{font:650 12px/1.3 "Segoe UI",sans-serif;border-radius:5px;padding:5px 8px;background:#14141bea;color:white}
-.versions{position:absolute;left:7px;top:7px;border:1px solid #ffffff50;z-index:2}
-.offline-label{position:absolute;bottom:8px;left:7px;right:7px;text-align:center;background:#352d26eb;color:#ffe1b9}
-.poster:has(.offline-label) .watch-badge{bottom:38px}
+.versions{font:650 12px/1.3 "Segoe UI",sans-serif;border-radius:5px;padding:5px 8px;background:#14141bea;color:white;position:absolute;left:7px;top:7px;border:1px solid #ffffff50;z-index:2}
+.offline-label{display:block;color:#bab3ae;font-size:12px;font-weight:500;margin-top:9px}
+.offline-label + b{margin-top:2px}
 .unavailable .poster img{filter:saturate(.65)}
-.offline-divider{border:none;border-left:2px solid #665b59;border-radius:0;background:transparent;align-self:stretch;flex:0 0 160px;color:#d5c3b4}
+.offline-divider{flex:0 0 1px;align-self:stretch;background:#64606a;margin-inline:6px}
 #unavailable{margin-top:32px;border-top:1px solid #594d48;padding-top:22px;scroll-margin-top:85px}
 #unavailable h3{margin-bottom:12px}
 .card .part{display:flex;align-items:center;gap:5px;color:#edc6b3;font-size:12px;line-height:1;margin:8px 0 0}
@@ -612,3 +629,8 @@ a {
 .version-row{display:flex;gap:10px;align-items:center;border-top:1px solid #39363d;padding:14px 0}
 .version-row>div{flex:1;min-width:0}.version-row small{display:block;overflow-wrap:anywhere}
 #versionsDialog{width:min(680px,94vw)}#mediaDetails p{overflow-wrap:anywhere;font-size:12px}
+#releaseDialog{width:min(640px,94vw)}
+.release-search{display:flex;gap:8px}
+#releaseResults,#releaseResults>div{display:grid;gap:8px}
+#releaseResults button{display:block;text-align:left;overflow-wrap:anywhere}
+#releaseResults small{display:block;line-height:1.4;margin-top:4px}

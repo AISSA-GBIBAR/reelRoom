@@ -183,6 +183,11 @@ try:
             )
 
         waitplay()
+        page.get_by_role("button", name="Video information", exact=True).click()
+        assert "h264" in page.locator("#mediaDetails").inner_text()
+        assert "Original audio" in page.locator("#audioDelivery").inner_text()
+        assert not page.locator("#playerSkip").is_visible()
+        page.locator('#playerDrawer [data-p="dismiss"]').click()
         assert "/native" in page.locator("#screen").get_attribute("src")
         wait_for("document.querySelector('#captionText').textContent==='مرحبا'")
         page.keyboard.press("c")
@@ -282,7 +287,9 @@ try:
         page.locator('[data-p="exit"]').click()
         page.get_by_text("✓ Completed", exact=True).first.wait_for()
         # Hiding from the shelf leaves the resume time available on the movie card.
-        page.locator('[data-act="dismiss-watching"]').first.click()
+        removal = page.locator('[data-act="dismiss-watching"]').first
+        removal.locator("xpath=ancestor::article").hover()
+        removal.click()
         wait_for("!document.querySelector('[data-act=dismiss-watching]')")
         page.locator('nav [data-name="Movies"]').click()
         movie_card = page.locator(f'#content .card[data-id="{movies[0]["id"]}"]')
@@ -294,6 +301,7 @@ try:
         page.locator("#speedChoice").select_option("1.5")
         assert page.locator("#screen").evaluate("v=>v.playbackRate") == 1.5
         assert "h264" in page.locator("#mediaDetails").text_content()
+        page.get_by_role("button", name="Audio & subtitles").click()
         assert "ara" in page.locator("#audioChoice option").nth(1).text_content()
         page.locator("#audioChoice").select_option("1")
         wait_for(
@@ -314,7 +322,9 @@ try:
         lib.register(extra)
         page.reload()
         page.locator('nav [data-name="Movies"]').click()
-        page.get_by_role("button", name="2 versions").click()
+        versions = page.get_by_role("button", name="2 versions")
+        versions.locator("xpath=ancestor::article").hover()
+        versions.click()
         page.locator("#versionsDialog[open] .version-row").nth(1).wait_for()
         assert page.locator(".version-row").count() == 2
         page.once("dialog", lambda dialog: dialog.accept())
@@ -326,7 +336,7 @@ try:
         parked = base / "disconnected"
         root.rename(parked)
         page.reload()
-        page.locator('.offline-divider[data-name="Movies"]').click()
+        page.locator('.rail [data-act="nav"][data-name="Movies"]').click()
         assert page.locator("#unavailable .card").count() == 2
         page.locator("#unavailable .card").first.click()
         assert not page.locator("#cinema").is_visible()

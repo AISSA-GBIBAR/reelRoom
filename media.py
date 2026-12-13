@@ -152,10 +152,13 @@ def probe(path, stamp):
         if container and mime and (not ac or audio_mime)
         else ""
     )
+    dimensions = re.search(r"\b(\d{2,5}x\d{2,5})\b", video)
     return dict(
         duration=duration,
         vc=vc,
         tracks=tracks,
+        audioCodecs=[codec("Audio", line) for line in audios],
+        resolution=dimensions[1] if dimensions else "",
         streamDetails=[
             line
             for line in streams
@@ -288,7 +291,7 @@ def native(handler, path, mime):
             remaining -= len(chunk)
 
 
-def conversion(s, start, copy, audio=0, sound="original"):
+def conversion(s, start, copy, audio=0, sound="original", encoding="aac"):
     args = [
         "-ss",
         f"{start:.3f}",
@@ -331,13 +334,16 @@ def conversion(s, start, copy, audio=0, sound="original"):
         args += ["-af", "acompressor=threshold=0.09:ratio=5:makeup=1.5"]
     elif sound == "dialogue":
         args += ["-af", "highpass=f=90,equalizer=f=2000:t=q:w=1:g=4,alimiter"]
+    codecs = s.info["audioCodecs"]
+    if encoding == "copy" and sound == "original" and audio < len(codecs) and codecs[audio] in ("aac", "mp3", "ac3", "eac3", "flac", "alac", "opus"):
+        args += ["-c:a", "copy", "-strict", "experimental"]
+    elif encoding == "flac":
+        args += ["-c:a", "flac", "-sample_fmt", "s32", "-compression_level", "1", "-strict", "experimental"]
+    else:
+        track = s.info["tracks"][audio] if audio < len(codecs) else ""
+        bitrate = "768k" if re.search(r"\b[5-7]\.[01]\b|[6-8] channels", track) else "320k"
+        args += ["-c:a", "aac", "-b:a", bitrate]
     return args + [
-        "-c:a",
-        "aac",
-        "-ac",
-        "2",
-        "-b:a",
-        "192k",
         "-movflags",
         "+frag_keyframe+empty_moov+default_base_moof",
         "-frag_duration",
@@ -348,14 +354,14 @@ def conversion(s, start, copy, audio=0, sound="original"):
     ]
 
 
-def stream(handler, s, start, copy, audio=0, sound="original"):
+def stream(handler, s, start, copy, audio=0, sound="original", encoding="aac"):
     proc = subprocess.Popen(
         [
             lib.imageio_ffmpeg.get_ffmpeg_exe(),
             "-nostdin",
             "-loglevel",
             "error",
-            *conversion(s, start, copy, audio, sound),
+            *conversion(s, start, copy, audio, sound, encoding),
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -436,7 +442,7 @@ def serve(handler):
                 "night",
             ):
                 raise ValueError("Invalid audio selection")
-            return stream(handler, s, sec, query.get("copy") == ["1"], track, sound)
+            return stream(handler, s, sec, query.get("copy") == ["1"], track, sound, query.get("encoding", ["aac"])[0])
         data = preview(path, s.asset, int(sec))
         return handler.send(data, "image/jpeg") if data else handler.send({}, code=404)
     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):

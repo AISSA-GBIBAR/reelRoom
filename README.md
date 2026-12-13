@@ -24,7 +24,11 @@ Open **Subtitles** to search SubDL or upload an SRT, VTT, ASS or SSA file. Arabi
 
 SubDL receives the title or IMDb ID and the season and episode numbers for TV. Its API key and selected subtitle cues are stored locally. Saved subtitles and uploaded files work offline.
 
-Playback uses the browser decoder when possible. For other compatible local formats, FFmpeg converts the video or audio during playback. HDR output depends on browser, codec and screen support. Software conversion tone-maps supported HDR material to SDR and outputs AAC stereo. Conversion speed depends on the computer. Some files lack a duration or require a specialist decoder.
+Playback uses the browser decoder when possible. With **Original mix**, the player keeps compatible audio untouched, including while converting the picture. For other tracks it prefers lossless FLAC when supported, with high-bitrate AAC as a fallback. Conversion retains the source channel layout where the codec supports it. The speakers, Windows sound configuration and browser determine the channels you hear. Converting object-based audio can lose its spatial metadata. HDR output depends on browser, codec and screen support. Software conversion tone-maps supported HDR material to SDR.
+
+The top-right **Info** button shows the source streams and how the current audio is delivered. The center transport moves between titles, skips by your configured interval and plays or pauses. The bottom-center arrow opens Up Next.
+
+Choose **Find torrents**, select Movies or TV series, and search by title. For a series, select the episode. Reelroom checks YTS for films and the Torrentio index for YTS and historical TorrentGalaxy releases. Select a listed quality to send its magnet to the Windows default torrent client. For TV packs the magnet includes the selected episode’s file index when available. The client controls file selection, destination and automatic start. Add its download folder to Reelroom to index completed videos.
 
 ## Covers and privacy
 
