@@ -26,9 +26,13 @@ SubDL receives the title or IMDb ID and the season and episode numbers for TV. I
 
 Playback uses the browser decoder when possible. With **Original mix**, the player keeps compatible audio untouched, including while converting the picture. For other tracks it prefers lossless FLAC when supported, with high-bitrate AAC as a fallback. Conversion retains the source channel layout where the codec supports it. The speakers, Windows sound configuration and browser determine the channels you hear. Converting object-based audio can lose its spatial metadata. HDR output depends on browser, codec and screen support. Software conversion tone-maps supported HDR material to SDR.
 
-The top-right **Info** button shows the source streams and how the current audio is delivered. The center transport moves between titles, skips by your configured interval and plays or pauses. The bottom-center arrow opens Up Next.
+The top-right **Info** button shows the source streams and how the current audio is delivered. The transparent controls along the bottom move between titles, skip by your chosen interval and play or pause. **Subtitle appearance** pauses the video and shows a live sample of the selected colors, background opacity, width and size. Closing the preview restores the previous playback state.
 
-Choose **Find torrents**, select Movies or TV series, and search by title. For a series, select the episode. Reelroom checks YTS for films and the Torrentio index for YTS and historical TorrentGalaxy releases. Select a listed quality to send its magnet to the Windows default torrent client. For TV packs the magnet includes the selected episode’s file index when available. The client controls file selection, destination and automatic start. Add its download folder to Reelroom to index completed videos.
+## Find torrents
+
+Open **Find torrents** to browse trending and top titles. The genre selector ranks the current genre catalogue by IMDb score. Choose a poster or type a title and use the arrow keys and Enter to select a suggestion. Clear the field to return to browsing.
+
+TV searches list all seasons and episodes, including specials. Filter by season or episode, then expand an episode to compare releases. Reelroom checks the wider Torrentio index for TV and checks YTS and indexed YTS and TorrentGalaxy releases for movies. Missing peer counts or dates appear as **Unlisted**. Pack descriptions come from release names. The file size on a TV result can refer to the selected episode. **Episode magnet** passes its file index when available. **Full pack magnet** sends the entire torrent. Your Windows client controls file selection, destination and automatic start. Add its download folder to Reelroom to index completed videos.
 
 ## Covers and privacy
 

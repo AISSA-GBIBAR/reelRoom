@@ -4,6 +4,7 @@ import json
 import gzip
 import os
 import re
+import time
 from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, urlencode
@@ -19,23 +20,30 @@ def fetch(url):
         return json.loads(response.read(6_000_000))
 
 
-def title_search(kind, query):
+@lru_cache(maxsize=64)
+def catalogue(kind, selector, hour):
+    data = fetch(f"https://v3-cinemeta.strem.io/catalog/{kind}/top/{selector}.json")
+    return [
+        dict(id=v["id"], title=v.get("name", ""), year=v.get("releaseInfo") or v.get("year", ""))
+        for v in data["metas"] if re.fullmatch(r"tt\d+", v.get("id", ""))
+    ]
+
+
+def title_search(kind, query, hints=False):
     query = str(query).strip()
     if kind not in ("movie", "series") or not 1 <= len(query) <= 200:
         raise ValueError("Choose Movies or TV series and enter a title.")
-    data = fetch(
-        f"https://v3-cinemeta.strem.io/catalog/{kind}/top/search={quote(query, safe='')}.json"
-    )
-    titles = [
-        {
-            "id": v["id"],
-            "title": v.get("name", ""),
-            "year": v.get("releaseInfo") or v.get("year", ""),
-        }
-        for v in data["metas"]
-        if re.fullmatch(r"tt\d+", v.get("id", ""))
-    ]
-    wanted = {v["id"].encode(): v for v in titles}
+    titles = catalogue(kind, "search=" + quote(query, safe=""), int(time.time() // 3600))
+    if hints:
+        return titles[:7]
+    return rated(titles)
+
+
+def rated(entries):
+    titles = [dict(v) for v in entries]
+    wanted = {}
+    for v in titles:
+        wanted.setdefault(v["id"].encode(), []).append(v)
     snapshot = lib.HOME / "title.ratings.tsv.gz"
     try:
         if wanted and not snapshot.is_file():
@@ -44,15 +52,30 @@ def title_search(kind, query):
             with gzip.open(snapshot, "rb") as stream:
                 for line in stream:
                     imdb, _, rest = line.partition(b"\t")
-                    title = wanted.pop(imdb, None)
-                    if title is not None:
+                    matches = wanted.pop(imdb, None)
+                    if matches:
                         score, votes = rest.split()
-                        title.update(score=float(score), votes=int(votes))
+                        for title in matches:
+                            title.update(score=float(score), votes=int(votes))
                         if not wanted:
                             break
     except (OSError, EOFError, ValueError):
         pass
     return titles
+
+
+@lru_cache(maxsize=18)
+def browse(genre, hour):
+    if genre not in ("Action", "Drama", "Comedy", "Thriller", "Crime", "Horror", "Animation", "Adventure", "Romance"):
+        raise ValueError("Choose a genre.")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = {kind: pool.submit(catalogue, kind, "genre=" + genre, hour)
+                for kind in ("movie", "series")}
+        entries = [dict(v, kind=kind) for kind, job in jobs.items() for v in job.result()]
+    ranked = rated(entries)
+    return {kind: sorted((v for v in ranked if v["kind"] == kind),
+                         key=lambda v: (v.get("score", 0), v.get("votes", 0)), reverse=True)[:12]
+            for kind in jobs}
 
 
 @lru_cache(maxsize=64)
@@ -71,10 +94,10 @@ def episode_list(imdb):
                 {
                     "season": int(hit[1]),
                     "episode": int(hit[2]),
-                    "title": v.get("title", ""),
+                    "title": v.get("title") or v.get("name") or "",
                 }
             )
-    return sorted(episodes, key=lambda v: (v["season"], v["episode"]))
+    return sorted(episodes, key=lambda v: (v["season"] == 0, v["season"], v["episode"]))
 
 
 def yts(imdb):
@@ -125,26 +148,26 @@ def episode_scope(name):
 
 
 def indexed(kind, key):
-    data = fetch(
-        f"https://torrentio.strem.fun/providers=yts,torrentgalaxy/stream/{kind}/{key}.json"
-    )
+    providers = "" if kind == "series" else "providers=yts,torrentgalaxy/"
+    data = fetch(f"https://torrentio.strem.fun/{providers}stream/{kind}/{key}.json")
     rows = []
     for stream in data["streams"]:
         lines = stream.get("title", "").splitlines()
         if not lines:
             continue
-        source = re.search(r"⚙\ufe0f?\s*(YTS|TorrentGalaxy)\b", lines[-1], re.I)
+        stats = next((line for line in lines if "⚙" in line), "")
+        source = re.search(r"⚙\ufe0f?\s*([\w.-]+)", stats)
         if not source:
             continue
-        seeds = re.search(r"👤\s*([\d,]+)", lines[-1])
-        size = re.search(r"💾\s*([\d.,]+\s*[KMGT]?i?B)\b", lines[-1], re.I)
+        seeds = re.search(r"👤\s*([\d,]+)", stats)
+        size = re.search(r"💾\s*([\d.,]+\s*[KMGT]?i?B)\b", stats, re.I)
         rows.append(
             dict(
                 hash=stream.get("infoHash"),
                 index=stream.get("fileIdx") if kind == "series" else None,
                 quality=stream.get("name", "").split("\n")[-1] or "Unknown quality",
                 name=lines[0],
-                detail=" · ".join(lines[1:-1]),
+                detail=" · ".join(line for line in lines[1:] if line != stats),
                 size=size[1] if size else None,
                 seeds=int(seeds[1].replace(",", "")) if seeds else None,
                 scope=episode_scope(lines[0]) if kind == "series" else None,
@@ -202,8 +225,10 @@ def action(route, data):
             ) from exc
         return {}
     try:
-        if route == "release-search":
-            return {"titles": title_search(data.get("kind"), data.get("query", ""))}
+        if route == "release-browse":
+            return browse(data.get("genre"), int(time.time() // 3600))
+        if route in ("release-search", "release-hints"):
+            return {"titles": title_search(data.get("kind"), data.get("query", ""), route == "release-hints")}
         imdb = str(data.get("id", ""))
         if not re.fullmatch(r"tt\d{4,12}", imdb):
             raise ValueError("Select a title first.")

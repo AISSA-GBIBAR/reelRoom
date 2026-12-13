@@ -14,7 +14,7 @@ BASE = Path(__file__).resolve().parent
 PORT = int(os.environ.get("REELROOM_PORT", "48372"))
 ORIGIN = f"http://127.0.0.1:{PORT}"
 TOKEN = secrets.token_hex(32)
-SERVICE_VERSION = 10
+SERVICE_VERSION = 11
 logging.basicConfig(filename=lib.HOME / "app.log", level=logging.WARNING)
 
 
@@ -89,7 +89,7 @@ def edit(d):
 
 
 def action(route, d):
-    if route in {"release-search", "release-episodes", "release-options", "release-open"}:
+    if route in {"release-search", "release-hints", "release-browse", "release-episodes", "release-options", "release-open"}:
         return releases.action(route, d)
     if route == "state":
         return dict(

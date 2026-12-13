@@ -421,7 +421,10 @@ function render() {
   $("#releasePage").hidden = !finding;
   body.closest(".library").hidden = finding;
   search.closest(".search").hidden = finding;
-  if (finding) return;
+  if (finding) {
+    if (!$("#releaseQuery").value.trim()) browseReleases();
+    return;
+  }
   const { video: v, label } = homeFeature(list);
   const backdrop =
     v && (tv(v) && !v.group ? v.art : v.backdrop || v.frame || v.art);
@@ -808,19 +811,128 @@ window.addEventListener("popstate", () => {
   hide();
   render();
 });
-$("#releaseKind").onchange = () => {
+const releaseQuery = $("#releaseQuery"), releaseKind = $("#releaseKind"), hints = $("#releaseHints");
+let hintTimer, hintIndex = -1, genreRequest = 0;
+function releaseShelves(container, sections) {
+  for (const old of container.querySelectorAll(".shelf")) railObserver.unobserve(old);
+  container.replaceChildren();
+  for (const [heading, kind, entries] of sections) {
+    const cards = entries.map(v => {
+      const poster = v.art ? "/art/" + v.art : "/release-poster/" + v.id + ".jpg";
+      return `<article><button class="card"><span class="poster"><img loading="lazy" alt="" src="${esc(poster)}"></span><b>${esc(v.title)}</b><small>${esc(v.year || v.date?.slice(0,4))}</small></button>${rating({title:v.title,imdb:v})}</article>`;
+    });
+    if (!cards.length) continue;
+    container.insertAdjacentHTML("beforeend", shelf(heading, cards));
+    const rail = container.lastElementChild, strip = rail.querySelector(".shelf");
+    strip.querySelectorAll(".card").forEach((card, i) => {
+      card.onclick = () => chooseRelease(entries[i], kind);
+    });
+    strip.onscroll = () => updateArrows(rail);
+    railObserver.observe(strip);
+    updateArrows(rail);
+  }
+}
+async function showGenre() {
+  const request = ++genreRequest, genre = $("#releaseGenre").value, target = $("#genreCharts");
+  target.textContent = "Loading titles…";
+  try {
+    const data = await api("release-browse", {genre});
+    if (request !== genreRequest) return;
+    releaseShelves(target, [[`Top ${genre} movies`, "movie", data.movie], [`Top ${genre} TV series`, "series", data.series]]);
+  } catch (e) {
+    if (request === genreRequest) releaseRetry(target, e.message, showGenre);
+  }
+}
+$("#releaseGenre").onchange = showGenre;
+function browseReleases() {
+  $("#releaseBrowse").hidden = false;
+  releaseStatus.textContent = "";
+  releaseResults.replaceChildren();
+  const charts = state.discovery || {}, trending = charts.trending?.entries || [];
+  releaseShelves($("#releaseCharts"), [
+    ["Trending movies", "movie", trending.filter(v => v.kind === "Movie")],
+    ["Trending TV series", "series", trending.filter(v => v.kind === "TV Series")],
+    ["Top movies", "movie", charts.movies?.entries || []],
+    ["Top TV series", "series", charts.series?.entries || []],
+  ]);
+  if (!genreRequest) showGenre();
+  else $("#genreCharts").querySelectorAll(".shelf").forEach(strip => railObserver.observe(strip));
+}
+function hideHints() {
+  clearTimeout(hintTimer);
+  hintIndex = -1;
+  hints.hidden = true;
+  releaseQuery.setAttribute("aria-expanded","false");
+  releaseQuery.removeAttribute("aria-activedescendant");
+}
+function chooseRelease(title, kind) {
+  releaseKind.value = kind;
+  releaseQuery.value = title.title;
+  searchReleases(title);
+  $("#releaseForm").scrollIntoView({block:"start"});
+}
+releaseQuery.oninput = () => {
+  const request = ++releaseRequest, query = releaseQuery.value.trim(), kind = releaseKind.value;
+  hideHints();
+  if (!query) return browseReleases();
+  if (query.length < 2) return;
+  hintTimer = setTimeout(async () => {
+    try {
+      const {titles} = await api("release-hints", {kind, query});
+      if (request !== releaseRequest || document.activeElement !== releaseQuery) return;
+      hints.replaceChildren();
+      titles.forEach((title,i) => {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.id = "releaseHint" + i;
+        option.setAttribute("role","option");
+        option.innerHTML = `<img alt="" src="/release-poster/${esc(title.id)}.jpg"><span>${esc(title.title)}</span><small>${esc(title.year)}</small>`;
+        option.onclick = () => chooseRelease(title, kind);
+        hints.append(option);
+      });
+      hints.hidden = !titles.length;
+      releaseQuery.setAttribute("aria-expanded", String(!hints.hidden));
+    } catch { if (request === releaseRequest) hideHints(); }
+  }, 300);
+};
+releaseQuery.onkeydown = e => {
+  if (hints.hidden) return;
+  if (e.key === "Escape") { e.preventDefault(); hideHints(); return; }
+  if (e.key === "Enter" && hintIndex >= 0) { e.preventDefault(); hints.children[hintIndex].click(); return; }
+  if (!["ArrowUp","ArrowDown"].includes(e.key)) return;
+  e.preventDefault();
+  const count = hints.children.length;
+  hintIndex = hintIndex < 0 ? (e.key === "ArrowDown" ? 0 : count-1) : (hintIndex + (e.key === "ArrowDown" ? 1 : -1) + count) % count;
+  [...hints.children].forEach((el,i) => el.setAttribute("aria-selected",String(i === hintIndex)));
+  releaseQuery.setAttribute("aria-activedescendant",hints.children[hintIndex].id);
+  hints.children[hintIndex].scrollIntoView({block:"nearest"});
+};
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".release-input")) hideHints(); });
+releaseKind.onchange = () => {
+  hideHints();
   releaseRequest++;
   releaseResults.replaceChildren();
   releaseStatus.textContent = "";
   if ($("#releaseQuery").value.trim()) $("#releaseForm").requestSubmit();
 };
-$("#releaseForm").onsubmit = async (event) => {
+$("#releaseForm").onsubmit = (event) => {
   event.preventDefault();
+  searchReleases();
+};
+async function searchReleases(chosen) {
+  hideHints();
   const request = ++releaseRequest, kind = $("#releaseKind").value;
+  if (!releaseQuery.value.trim()) return browseReleases();
+  $("#releaseBrowse").hidden = true;
   releaseResults.replaceChildren();
   releaseStatus.textContent = "Searching titles…";
   try {
-    const { titles } = await api("release-search", {kind, query: $("#releaseQuery").value});
+    let titles;
+    if (chosen && chosen.score != null) titles = [chosen];
+    else {
+      const data = await api("release-search", {kind, query: releaseQuery.value});
+      titles = chosen ? [data.titles.find(t => t.id === chosen.id) || chosen] : data.titles;
+    }
     if (request !== releaseRequest) return;
     releaseStatus.textContent = titles.length ? `${titles.length} matching ${titles.length === 1 ? "title" : "titles"}` : "No matching titles.";
     for (const title of titles) {
@@ -829,15 +941,17 @@ $("#releaseForm").onsubmit = async (event) => {
       row.innerHTML = `<div class="release-cover"><img loading="lazy" alt="" src="/release-poster/${esc(title.id)}.jpg"></div>
         <div class="release-meta"><h3>${esc(title.title)}</h3><small>${esc(title.year)} · ${kind === "series" ? "TV series" : "Movie"}</small>
         ${rating({title:title.title, imdb:title})}</div>
-        <div class="release-choices"><button type="button" class="expand-releases" aria-expanded="false">Show releases</button><div class="release-content" hidden></div></div>`;
+        <div class="release-choices"><div class="release-controls"><button type="button" class="expand-releases" aria-expanded="false">Show releases</button></div><div class="release-content" hidden></div></div>`;
       const img = row.querySelector("img");
       img.onerror = () => { img.replaceWith(document.createTextNode(title.title)); };
       const expand = row.querySelector(".expand-releases"), content = row.querySelector(".release-content");
       expand.onclick = () => {
         content.hidden = !content.hidden;
+        for (const select of expand.parentElement.querySelectorAll("select")) select.hidden = content.hidden;
         expand.setAttribute("aria-expanded", String(!content.hidden));
         expand.textContent = content.hidden ? "Show releases" : "Hide releases";
         if (!content.hidden && !content.childElementCount) releaseChoices(content, kind, title.id);
+        else if (!content.hidden) content.resumeScan?.();
       };
       releaseResults.append(row);
       if (title === titles[0]) expand.click();
@@ -853,14 +967,65 @@ async function releaseChoices(content, kind, id) {
     const {episodes} = await api("release-episodes", {id});
     if (!content.isConnected) return;
     if (!episodes.length) { rows.textContent = "No episodes listed."; return; }
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", "Episode");
-    for (const ep of episodes) select.add(new Option(`S${ep.season} E${ep.episode} · ${ep.title}`, `${ep.season}:${ep.episode}`));
-    const first = episodes.find(ep => ep.season > 0 && ep.episode > 0);
-    if (first) select.value = `${first.season}:${first.episode}`;
-    content.prepend(select);
-    select.onchange = () => showReleases(rows, kind, id, select.value);
-    select.onchange();
+    const controls = content.previousElementSibling;
+    const season = document.createElement("select"), episode = document.createElement("select");
+    season.setAttribute("aria-label","Season");
+    episode.setAttribute("aria-label","Episode");
+    season.add(new Option("All seasons",""));
+    for (const n of new Set(episodes.map(e => e.season)))
+      season.add(new Option(n ? "Season " + n : "Specials",String(n)));
+    season.hidden = episode.hidden = content.hidden;
+    controls.append(season,episode);
+    rows.replaceChildren();
+    const groups = episodes.map(ep => {
+      const key = ep.season + ":" + ep.episode;
+      const label = `S${String(ep.season).padStart(2,"0")} E${String(ep.episode).padStart(2,"0")} · ${ep.title || "Episode " + ep.episode}`;
+      const group = document.createElement("details"), body = document.createElement("div");
+      group.innerHTML = `<summary>${esc(label)}<small>View releases</small></summary>`;
+      group.append(body);
+      rows.append(group);
+      let fetching;
+      function check() {
+        if (!fetching) fetching = showReleases(body,kind,id,key);
+        return fetching;
+      }
+      group.ontoggle = () => {
+        if (group.open) {
+          if (body.pendingResult) showReleases(body,kind,id,key,body.pendingResult);
+          else check();
+        }
+      };
+      return {ep, key, label, group, check};
+    });
+    let generation = 0;
+    function filter() {
+      const run = ++generation;
+      const visible = [];
+      for (const item of groups) {
+        item.group.hidden = (season.value !== "" && +season.value !== item.ep.season) ||
+          (episode.value !== "" && episode.value !== item.key);
+        item.group.open = !item.group.hidden && visible.length === 0;
+        if (!item.group.hidden) visible.push(item);
+      }
+      let cursor = 0;
+      async function scan() {
+        while (run === generation && cursor < visible.length && content.isConnected &&
+               !content.hidden && category === "Find torrents") {
+          await visible[cursor++].check();
+        }
+      }
+      for (let i=0; i<3; i++) scan();
+    }
+    season.onchange = () => {
+      episode.replaceChildren(new Option("All episodes",""));
+      for (const item of groups)
+        if (season.value === "" || item.ep.season === +season.value)
+          episode.add(new Option(item.label,item.key));
+      filter();
+    };
+    episode.onchange = filter;
+    content.resumeScan = filter;
+    season.onchange();
   } catch (e) { releaseRetry(rows,e.message,() => { content.replaceChildren();releaseChoices(content,kind,id); }); }
 }
 function releaseRetry(rows, message, retry) {
@@ -870,15 +1035,27 @@ function releaseRetry(rows, message, retry) {
   button.onclick = retry;
   rows.append(button);
 }
-async function showReleases(rows, kind, id, episode) {
+async function showReleases(rows, kind, id, episode, cached) {
   const request = Symbol();
   rows.request = request;
   rows.textContent = "Checking releases…";
+  const count = rows.previousElementSibling?.querySelector("small");
+  if (count) count.textContent = "Checking…";
   try {
-    const result = await api("release-options", {kind, id, episode});
+    const result = cached || await api("release-options", {kind, id, episode});
     if (request !== rows.request || !rows.isConnected) return;
+    const total = result.releases.length;
+    if (count) count.textContent = result.notice && !total ? "Retry" : `${total} release${total === 1 ? "" : "s"}`;
+    if (rows.closest("details:not([open])")) {
+      rows.pendingResult = result;
+      return;
+    }
+    rows.pendingResult = null;
     rows.textContent = result.releases.length ? result.notice : ["No releases found.", result.notice].filter(Boolean).join(" ");
-    for (const release of result.releases) {
+    const overflow = document.createElement("div");
+    overflow.hidden = true;
+    const limit = kind === "series" ? 4 : 10;
+    for (const [position,release] of result.releases.entries()) {
       const entry = document.createElement("section");
       entry.className = "release-option";
       const stamp = release.uploaded;
@@ -905,7 +1082,16 @@ async function showReleases(rows, kind, id, episode) {
         addMagnet("Episode magnet", release.index);
         addMagnet("Full pack magnet", null);
       } else addMagnet("Open magnet", release.index);
-      rows.append(entry);
+      (position < limit ? rows : overflow).append(entry);
+    }
+    if (total > limit) {
+      const more = document.createElement("button");
+      more.textContent = `Show all ${total} releases`;
+      more.onclick = () => {
+        overflow.hidden = !overflow.hidden;
+        more.textContent = overflow.hidden ? `Show all ${total} releases` : "Show fewer releases";
+      };
+      rows.append(overflow, more);
     }
     if (result.notice) {
       const retry = document.createElement("div");
@@ -913,6 +1099,7 @@ async function showReleases(rows, kind, id, episode) {
       releaseRetry(retry, "", () => showReleases(rows, kind, id, episode));
     }
   } catch (e) {
+    if (count) count.textContent = "Retry";
     if (request === rows.request) releaseRetry(rows,e.message,() => showReleases(rows,kind,id,episode));
   }
 }
