@@ -36,9 +36,7 @@ button {
   justify-content: center;
   gap: 9px;
   font-weight: 600;
-  transition:
-    background 0.16s,
-    transform 0.16s;
+  transition:transform var(--time-fast) var(--ease-out);
 }
 button:hover {
   background: #ffffff22;
@@ -596,7 +594,7 @@ a {
 .edge-right {right:-12px}
 .play-overlay {
   position:absolute; inset:0; display:grid; place-content:center;
-  color:white; background:#09091357; opacity:0; transition:opacity .16s;
+  color:white; background:#09091357; opacity:0; transition:opacity var(--time-fast);
 }
 .play-overlay svg,.catalog-card .play-overlay::before {
   width:56px;height:56px;padding:16px;border:1px solid #ffffffa8;border-radius:50%;
@@ -632,7 +630,7 @@ a {
 /* Navigation and local title pages */
 body > header {
   position:sticky; top:0; z-index:12; background:transparent;
-  border-color:transparent; transition:background .22s,border-color .22s;
+  border-color:transparent; transition:none;
 }
 body > header.scrolled {
   background:rgb(12 13 17 / .94); backdrop-filter:blur(18px); border-color:#ffffff12;
@@ -690,7 +688,7 @@ nav button {white-space:nowrap;text-shadow:0 1px 6px #000}
 .quick-play {
   width:35px;height:35px;border-radius:50%;pointer-events:auto;padding:0;
   color:white;background:#0a0b10db;border:1px solid #ffffff90;backdrop-filter:blur(8px);
-  box-shadow:0 3px 12px #0007;transition:background .18s, transform .18s
+  box-shadow:0 3px 12px #0007;transition:transform var(--time-fast)
 }
 .quick-play svg {width:17px;height:17px;margin-left:2px}
 .quick-play:hover,.quick-play:focus-visible {background:var(--red);transform:scale(1.08);border-color:transparent}
@@ -742,3 +740,227 @@ nav button {white-space:nowrap;text-shadow:0 1px 6px #000}
 .story {margin-bottom:4px}
 .title-copy .story-toggle {font-size:13px;font-weight:650;color:white;padding:4px 0}
 .story-toggle:hover {text-decoration:underline;background:none}
+
+.rail .rowhead small, .seasons small {display:block;color:#a7a9b5;font:400 13px/1.4 "Segoe UI",sans-serif;margin-top:3px}
+.seasons button {flex-direction:column;gap:0;min-width:106px;padding:9px 16px}
+.seasons .active small {color:#535661}
+#hero .hero-next {position:absolute;right:var(--pad);bottom:8px;z-index:2;border-radius:50%;width:32px;height:32px;padding:0;background:#15161b99;border:1px solid #ffffff55;backdrop-filter:blur(12px)}
+#hero .hero-next:hover {background:#fff;color:#121318}
+#hero .hero-next svg {width:15px;height:15px}
+
+.guide-head {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:18px 0}
+.episode-grid .on-drive {display:block;margin-top:9px;color:#79d8b2;font-size:13px}
+.find-missing {padding:8px 13px;gap:7px;font-size:13px;border-radius:20px}
+.find-missing svg {width:15px;height:15px}
+.episode-grid .find-missing {margin-top:10px}
+.guide-missing a.card {color:inherit;text-decoration:none}
+.guide-missing .poster {background:radial-gradient(ellipse at top left,#282b38,#16171e 80%);border:1px dashed #ffffff30}
+.guide-missing .poster strong {font:650 25px "Segoe UI",sans-serif;letter-spacing:.04em;color:#c6c8d6}
+.guide-missing .poster span {position:absolute;bottom:9px;right:10px;color:white;font:600 12px "Segoe UI",sans-serif;background:#090b12d9;border-radius:5px;padding:4px 7px}
+.guide-missing .imdb {display:flex;width:fit-content}
+.seasons .season-missing {display:inline-block;vertical-align:middle;margin-left:8px;background:#f6b86a21;color:#ffc88c;border-radius:5px;padding:2px 6px;font:600 11px/1.4 "Segoe UI",sans-serif}
+.seasons .active .season-missing {background:#ffe8cd;color:#87400b}
+.guide-missing .card small {color:#e2be92}
+
+/* Generated from motion.css */
+/* Reelroom motion. The offline server uses the copy at the end of style.css.
+   Run sync-motion.ps1 after editing. Higher speed shortens all motion, not the 15s clock. */
+:root {
+  --dur-fast:150ms; --dur-base:250ms; --dur-slow:450ms; --dur-hero:700ms;
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --ease-in:cubic-bezier(.4,0,1,1);
+  --ease-spring:cubic-bezier(.26,1.35,.46,1);
+  --stagger-step:60ms;
+  --motion-intensity:1;
+  --motion-speed:1;
+  --time-fast:calc(var(--dur-fast) / var(--motion-speed));
+  --time-base:calc(var(--dur-base) / var(--motion-speed));
+  --time-slow:calc(var(--dur-slow) / var(--motion-speed));
+  --time-hero:calc(var(--dur-hero) / var(--motion-speed));
+  --travel:calc(1px * var(--motion-intensity));
+}
+@keyframes rr-fade {from {opacity:0}}
+@keyframes rr-rise {from {opacity:0;transform:translateY(calc(12 * var(--travel)))}}
+@keyframes rr-fill {from {transform:scaleX(0)}}
+@keyframes rr-pop {from {opacity:0;transform:scale(calc(1 - .12 * var(--motion-intensity)))}}
+
+/* 3. Card lift, badge, tools. Composite the shadow on a separate layer. */
+main article:has(> .card) {transition:transform var(--time-base) var(--ease-out);transform-origin:50% 25%}
+main article .card:hover {transform:none}
+main article .card:focus-visible {outline-offset:2px}
+main article .poster::after {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1px #ff71834d,inset 0 -14px 32px #60000d33;opacity:0;transition:opacity var(--time-base)}
+main article:has(> .card)::before {content:"";position:absolute;z-index:-1;inset:0 2% 22%;border-radius:12px;pointer-events:none;
+  box-shadow:0 12px 18px #000a,0 3px 18px #e51b382b;opacity:0;transition:opacity var(--time-base)}
+main article.unavailable .poster {opacity:.64}
+main article .poster img {transition:transform var(--time-slow) var(--ease-out)}
+main article .card-tools,main article .versions,.quick-play,[data-act=delete-version] {
+  transition:opacity var(--time-fast),transform var(--time-base) var(--ease-spring)}
+@media(hover:hover) and (pointer:fine) {
+  article:not(:hover,:focus-within) .quick-play {opacity:0;transform:scale(.8)}
+  article:not(:hover,:focus-within) .versions {transform:scale(.86)}
+  .version-row:not(:hover,:focus-within) [data-act=delete-version] {opacity:.28}
+}
+@media(prefers-reduced-motion:no-preference) {
+  main article:has(> .card):not(.unavailable):is(:hover,:focus-within) {
+    z-index:2;transform:translateY(calc(1 * var(--travel))) scale(calc(1 + .045 * var(--motion-intensity)))}
+  main article:not(.unavailable):is(:hover,:focus-within)::before,
+  main article:not(.unavailable):is(:hover,:focus-within) .poster::after {opacity:1}
+  main article:not(.unavailable):is(:hover,:focus-within) .poster img {transform:scale(calc(1 + .035 * var(--motion-intensity)))}
+  .shelf article:has(+ article:is(:hover,:focus-within)) {transform:translateX(calc(-4 * var(--travel)))}
+  .shelf article:is(:hover,:focus-within) + article {transform:translateX(calc(4 * var(--travel)))}
+  article .quick-play:active,article .card-tools button:active {transform:scale(.91)}
+  .rr-seen .watch-badge {animation:rr-pop var(--time-base) var(--ease-spring)}
+  .rr-seen .watch-badge::after {animation:rr-fill var(--time-slow) var(--ease-out)}
+  .rr-seen .rr-score {animation:rr-count var(--time-base) steps(5)}
+}
+.watch-badge::after {content:"";position:absolute;bottom:0;left:0;height:2px;border-radius:3px;
+  background:var(--red);width:var(--watched,0%);transform-origin:left}
+.rr-numeral {overflow:hidden;line-height:1.3;font-variant-numeric:tabular-nums}
+.rr-score {display:block;position:relative}
+.rr-score::before {content:attr(data-steps);white-space:pre;position:absolute;bottom:100%;left:0}
+@keyframes rr-count {from {transform:translateY(500%)} to {transform:none}}
+/* 5. Sliding season selection. The white surface moves separately from text. */
+.seasons button.active {position:relative;isolation:isolate;background:transparent}
+.seasons .active::before {content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:white}
+@media(prefers-reduced-motion:no-preference) {
+  .seasons .rr-switch::before {animation:rr-switch var(--time-base) var(--ease-out)}
+  @keyframes rr-switch {from {transform:var(--rr-from)}}
+}
+
+/* 1. Isolate page snapshots so the fixed header stays live. */
+body > header {animation:rr-header var(--time-slow) var(--ease-out);transition:none}
+@keyframes rr-header {from {opacity:0;transform:translateY(calc(-12 * var(--travel)))}}
+:root.rr-routing {view-transition-name:none}
+.rr-routing main {view-transition-name:rr-page}
+::view-transition {pointer-events:none}
+::view-transition-group(rr-page) {animation:none}
+::view-transition-old(rr-page) {animation:rr-fade var(--time-fast) var(--ease-in) reverse both}
+::view-transition-new(rr-page) {animation:rr-rise var(--time-base) var(--ease-out) both}
+.rr-back::view-transition-new(rr-page) {animation-name:rr-reverse}
+@keyframes rr-reverse {from {opacity:0;transform:translateY(calc(-12 * var(--travel)))}}
+nav button.active {position:relative;border-color:transparent}
+nav button.active::after {content:"";position:absolute;bottom:-2px;left:0;right:0;height:2px;background:var(--red);transform-origin:left}
+nav button.rr-switch::after {animation:rr-switch var(--time-base) var(--ease-out)}
+.poster.rr-loading::before {content:"";position:absolute;inset:0;
+  background:linear-gradient(110deg,transparent 20%,#ffffff12,transparent 80%);pointer-events:none;
+  animation:rr-shimmer calc(3 * var(--time-slow)) ease-in-out infinite}
+@keyframes rr-shimmer {from {transform:translateX(-100%)} to {transform:translateX(100%)}}
+.poster.rr-loaded img,.release-cover.rr-loaded img {animation:rr-fade var(--time-slow) var(--ease-out)}
+
+/* The veil has a constant blur. Only its opacity changes. */
+@media(prefers-reduced-motion:no-preference) {
+  .poster.rr-loaded::before {content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+    opacity:0;backdrop-filter:blur(5px);animation:rr-veil var(--time-base) var(--ease-in)}
+  @keyframes rr-veil {from {opacity:1} to {opacity:0}}
+}
+/* 2. Banner layers never participate in the flex layout. */
+#hero .rr-clock {position:absolute;bottom:0;left:0;right:0;height:2px;pointer-events:none;background:var(--red);opacity:.66;transform-origin:left}
+#hero .rr-old {position:absolute;pointer-events:none}
+#hero .red {position:relative;isolation:isolate;transition:transform var(--time-base) var(--ease-out)}
+#hero .red::before,#hero .red::after {content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0}
+#hero .red::before {box-shadow:0 6px 26px #e12a4566;transition:opacity var(--time-base)}
+#hero .red:is(:hover,:focus-visible)::before {opacity:1}
+#hero .red:is(:hover,:focus-visible) {transform:translateY(calc(-2 * var(--travel)))}
+#hero .red:active {transform:scale(.96)}
+#hero .red:active::after {background:#fff5;animation:rr-ripple var(--time-slow) var(--ease-out)}
+@keyframes rr-ripple {from {opacity:.7;transform:scale(.25)} to {opacity:0;transform:none}}
+
+/* 4. Edge treatment mirrors the real disabled state, including touch scroll. */
+.rail-stage::before,.rail-stage::after {content:"";pointer-events:none;position:absolute;inset:0 auto 0 0;
+  width:clamp(22px,4vw,64px);z-index:3;background:linear-gradient(90deg,#0d0e12b8,transparent);
+  opacity:0;transition:opacity var(--time-base)}
+.rail-stage::after {left:auto;right:0;transform:scaleX(-1)}
+.rail-stage:has(.edge-left:enabled)::before,.rail-stage:has(.edge-right:enabled)::after {opacity:1}
+.rail-stage .arrow {z-index:4;transition:opacity var(--time-base),transform var(--time-fast) var(--ease-out)}
+.rail-stage .arrow:disabled {visibility:visible;opacity:.16;pointer-events:none}
+.rail-stage:not(:has(.arrow:enabled)) .arrow {opacity:0}
+@media(hover:hover) and (pointer:fine) {
+  .rail:not(:hover,:focus-within) .arrow {opacity:0}
+}
+.rail-stage .arrow:active {transform:translateY(-50%) scale(.93)}
+.offline-divider,.rowhead [data-act=nav] {transition:transform var(--time-base) var(--ease-out)}
+.offline-divider:hover,.rowhead [data-act=nav]:is(:hover,:focus-visible) {transform:translateX(calc(3 * var(--travel)))}
+
+/* 6. Only the input surface scales. Keep the dropdown anchored. */
+.search input,.release-input input {transition:transform var(--time-base) var(--ease-out);transform-origin:right}
+.search>span,.release-input>span {pointer-events:none;z-index:1}
+.search input:focus {transform:scaleX(calc(1 + .024 * var(--motion-intensity)))}
+.search::before,.release-input::before {content:"";position:absolute;inset:0;border-radius:12px;box-shadow:0 0 22px #f0345140;
+  opacity:0;pointer-events:none;transition:opacity var(--time-base)}
+:is(.search,.release-input):focus-within::before {opacity:1}
+:is(#suggest,#releaseHints) button[aria-selected=true] {position:relative;background:transparent;isolation:isolate}
+:is(#suggest,#releaseHints) button[aria-selected=true]::before {content:"";position:absolute;inset:0;z-index:-1;
+  border-radius:8px;background:#ffffff15;animation:rr-switch var(--time-fast) var(--ease-out)}
+:is(#suggest,#releaseHints).rr-escape {transition:opacity var(--time-fast),display var(--time-fast) allow-discrete;opacity:0;pointer-events:none}
+
+/* 7. Display and overlay switch discretely to let a closed surface finish fading.
+   The native dialog still owns focus, Escape, and its modal lifetime. */
+dialog:not(#cinema) {opacity:0;transform:scale(calc(1 - .04 * var(--motion-intensity)));
+  transition:opacity var(--time-fast),transform var(--time-fast) var(--ease-in),
+    display var(--time-fast) allow-discrete,overlay var(--time-fast) allow-discrete}
+dialog:not(#cinema)[open] {opacity:1;transform:none;transition:opacity var(--time-base),transform var(--time-base) var(--ease-spring)}
+dialog:not([open]),dialog:not([open])::backdrop {pointer-events:none}
+#settings {transform-origin:90% 8%}
+dialog:not(#cinema)::backdrop {opacity:0;transition:opacity var(--time-fast),display var(--time-fast) allow-discrete,overlay var(--time-fast) allow-discrete}
+dialog:not(#cinema)[open]::backdrop {opacity:1}
+@starting-style {
+  dialog:not(#cinema)[open] {opacity:0;transform:scale(calc(1 - .04 * var(--motion-intensity)))}
+  dialog:not(#cinema)[open]::backdrop {opacity:0}
+}
+[data-act=refresh] [data-icon] {display:grid;place-items:center}
+.rr-scanning svg {animation:rr-spin calc(2 * var(--time-slow)) linear infinite}
+@keyframes rr-spin {to {transform:rotate(1turn)}}
+.rr-complete [data-icon] {position:relative}
+.rr-complete svg {opacity:0}
+.rr-complete [data-icon]::after {content:"✓";position:absolute;color:#74e5ab;animation:rr-pop var(--time-base) var(--ease-spring)}
+#toast[hidden] {opacity:0;pointer-events:none}
+#toast {transition:opacity var(--time-fast),display var(--time-fast) allow-discrete}
+
+/* 8. Player chrome is independent of video clock updates. */
+#cinema .cinema-top,#cinema .cinema-bottom {transition:opacity var(--time-base),transform var(--time-base) var(--ease-out)}
+#cinema.quiet .cinema-top {transform:translateY(calc(-10 * var(--travel)))}
+#cinema.quiet .cinema-bottom {transform:translateY(calc(10 * var(--travel)))}
+#cinema[open] .cinema-top,#cinema[open] .cinema-bottom {animation:rr-fade var(--time-base) var(--ease-out)}
+#cinema .cinema-panel {transition:opacity var(--time-base),transform var(--time-base) var(--ease-out),display var(--time-fast) allow-discrete}
+#cinema .cinema-panel[hidden] {opacity:0;pointer-events:none;transform:translateY(calc(16 * var(--travel)))}
+#cinema [data-content]:not([hidden]) {animation:rr-rise var(--time-base) var(--ease-out)}
+#hoverFrame {transition:opacity var(--time-fast),display var(--time-fast) allow-discrete;pointer-events:none}
+#hoverFrame[hidden] {opacity:0}
+@starting-style {
+  #cinema .cinema-panel:not([hidden]) {opacity:0;transform:translateY(calc(16 * var(--travel)))}
+  #hoverFrame:not([hidden]) {opacity:0}
+}
+#timeline::-webkit-slider-thumb {transition:transform var(--time-fast) var(--ease-spring)}
+#timeline:is(:hover,:focus-visible)::-webkit-slider-thumb {transform:scale(1.25)}
+#cinema [data-p=toggle] {display:grid;place-items:center}
+#cinema [data-p=toggle] svg {grid-area:1/1;transition:opacity var(--time-fast),transform var(--time-base) var(--ease-out)}
+#cinema [data-p=toggle]:not(.rr-playing) svg:last-child,#cinema .rr-playing svg:first-child {opacity:0;transform:scale(.65) rotate(-12deg)}
+.rr-skip {position:absolute;pointer-events:none;top:42%;border-radius:50%;background:#111a;width:72px;height:72px;
+  display:grid;place-items:center;color:white;font-weight:600}
+.rr-frame {pointer-events:none;position:fixed;inset:0;width:100%;height:100%;background:#050505;object-fit:contain}
+
+/* Accessibility: never depend on animation for visibility or focus. */
+@media(prefers-reduced-motion:reduce) {
+  :root {--motion-intensity:0}
+  *,*::before,*::after {animation:none!important;transition-property:opacity!important;transition-duration:var(--time-fast)!important}
+  body > header,dialog:not(#cinema)[open],.poster.rr-loaded img {animation:rr-fade var(--time-fast) both!important}
+  button:hover,.card:hover,.card:hover .poster img,.quick-play,.quick-play:hover,.quick-play:focus-visible,
+  #hero .red:active,#cinema .cinema-top button:hover,.transport button:hover,#cinema .queue-toggle:hover,
+  #cinema .cinema-panel[hidden],#cinema [data-p=toggle] svg,#cinema.quiet .cinema-top,#cinema.quiet .cinema-bottom,
+  article .quick-play:active,.search input:focus {transform:none!important}
+  .rail-stage .arrow:hover,.rail-stage .arrow:active {transform:translateY(-50%)!important}
+  #timeline:is(:hover,:focus-visible)::-webkit-slider-thumb {transform:none}
+  .poster.rr-loading::before {display:none}
+}
+
+/* 9. Catalogue controls and native disclosure surfaces. */
+@media(prefers-reduced-motion:no-preference) {
+  .release-content:not([hidden]),.release-filters,.file-tree {animation:rr-rise var(--time-base) var(--ease-out)}
+  .magnet-actions button:active {transform:scale(.95)}
+  .file-tree summary::before {transition:transform var(--time-fast) var(--ease-out)}
+  :is(.release-content,.file-tree) details::details-content {
+    opacity:0;transform:translateY(calc(-6 * var(--travel)));
+    transition:opacity var(--time-fast),transform var(--time-base) var(--ease-out),content-visibility var(--time-fast) allow-discrete}
+  :is(.release-content,.file-tree) details[open]::details-content {opacity:1;transform:none}
+}

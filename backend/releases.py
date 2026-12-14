@@ -86,6 +86,61 @@ def poster(imdb):
     return (lib.ART / lib.save_image(data)).read_bytes()
 
 
+@lru_cache(maxsize=96)
+def order_art(path):
+    return (lib.ART / lib.save_image(lib.fetch("https://image.tmdb.org/t/p/w500/" + path))).read_bytes()
+
+
+@lru_cache(maxsize=64)
+def watch_order(kind, imdb, day):
+    """Use the selected IMDb identity, never a shared title prefix."""
+    key = lib.settings().get("key") or os.getenv("TMDB_API_KEY")
+    if not key or kind not in ("movie", "series"):
+        return []
+    route = "movie" if kind == "movie" else "tv"
+    matches = lib.tmdb("find/" + imdb, key, external_source="imdb_id")[route + "_results"]
+    if not matches:
+        return []
+    data = lib.tmdb(f"{route}/{int(matches[0]['id'])}", key)
+    if kind == "series":
+        return [dict(id=imdb, title=f"Season {s['season_number']}", sn=s["season_number"],
+                     year=(s.get("air_date") or "")[:4], image=s.get("poster_path"))
+                for s in sorted(data.get("seasons", []), key=lambda x: x["season_number"])
+                if s["season_number"] > 0 and s.get("episode_count")]
+
+    family = data.get("belongs_to_collection")
+    if not family:
+        return []
+    # TMDB sometimes lists the original films and their prequels separately.
+    def family_name(name):
+        return re.sub(r"\s+(?:(?:prequel|sequel)s?\s+)?collection$", "", name, flags=re.I)
+    root = family_name(family["name"])
+    ids = {int(family["id"])}
+    try:
+        related = lib.tmdb("search/collection", key, query=root)["results"]
+        ids.update(int(f["id"]) for f in related if family_name(f["name"]).casefold() == root.casefold())
+    except (OSError, ValueError, KeyError):
+        pass
+    films = {}
+    for cid in ids:
+        for film in lib.tmdb(f"collection/{cid}", key)["parts"]:
+            films[film["id"]] = film
+    parts = films.values()
+    parts = sorted((p for p in parts if p.get("release_date")), key=lambda p: p["release_date"])
+
+    def resolve(p):
+        try:
+            iid = lib.tmdb(f"movie/{int(p['id'])}/external_ids", key).get("imdb_id")
+            if re.fullmatch(r"tt\d{4,12}", iid or ""):
+                return dict(id=iid, title=p["title"], year=p["release_date"][:4],
+                            image=p.get("poster_path"), upcoming=p["release_date"] > day)
+        except (OSError, ValueError, KeyError):
+            return None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return [part for part in pool.map(resolve, parts) if part]
+
+
 def episode_list(imdb):
     meta = fetch(f"https://v3-cinemeta.strem.io/meta/series/{imdb}.json")["meta"]
     episodes = []
@@ -264,6 +319,8 @@ def action(route, data):
         imdb = str(data.get("id", ""))
         if not re.fullmatch(r"tt\d{4,12}", imdb):
             raise ValueError("Select a title first.")
+        if route == "release-order":
+            return {"parts": watch_order(data.get("kind"), imdb, time.strftime("%Y-%m-%d"))}
         if route == "release-episodes":
             return {"episodes": episode_list(imdb)}
         return options(data.get("kind"), imdb, str(data.get("episode", "")))

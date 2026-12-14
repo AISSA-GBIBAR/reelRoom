@@ -14,7 +14,7 @@ BASE = Path(__file__).resolve().parent.parent / "frontend"
 PORT = int(os.environ.get("REELROOM_PORT", "48372"))
 ORIGIN = f"http://127.0.0.1:{PORT}"
 TOKEN = secrets.token_hex(32)
-SERVICE_VERSION = 18
+SERVICE_VERSION = 22
 logging.basicConfig(filename=lib.HOME / "app.log", level=logging.WARNING)
 
 
@@ -92,11 +92,12 @@ def edit(d):
 def action(route, d):
     if route == "details":
         return details.title_details(int(d["id"]), bool(d.get("group")))
-    if route in {"release-search", "release-hints", "release-browse", "release-episodes", "release-options", "release-open", "release-files"}:
+    if route in {"release-order", "release-search", "release-hints", "release-browse", "release-episodes", "release-options", "release-open", "release-files"}:
         return releases.action(route, d)
     if route == "state":
+        items = lib.items(catalog=True)
         return dict(
-            items=lib.items(catalog=True),
+            items=items, guides=details.guides(items),
             discovery=discovery.saved(),
             playerPrefs=media.prefs(),
             subdl=bool(lib.settings().get("subdl")),
@@ -209,6 +210,18 @@ class Handler(BaseHTTPRequestHandler):
         if not self.host():
             return self.send({}, code=403)
         path = self.path.split("?")[0]
+        art = re.fullmatch(r"/order-art/([\w-]{1,100}\.jpg)", path)
+        if art:
+            try:
+                return self.send(releases.order_art(art[1]), "image/jpeg")
+            except (OSError, ValueError):
+                return self.send({}, code=404)
+        still = re.fullmatch(r"/episode-art/(tt\d{4,12})\.jpg", path)
+        if still:
+            try:
+                return self.send(details.episode_art(still[1]), "image/jpeg")
+            except (OSError, ValueError):
+                return self.send({}, code=404)
         poster = re.fullmatch(r"/release-poster/(tt\d{4,12})\.jpg", path)
         if poster:
             try:

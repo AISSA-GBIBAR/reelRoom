@@ -44,6 +44,8 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT);
     CREATE TABLE IF NOT EXISTS external_ids(q TEXT PRIMARY KEY,tmdb INTEGER,imdb TEXT,checked REAL);
     CREATE TABLE IF NOT EXISTS ratings(imdb TEXT PRIMARY KEY,score REAL,votes INTEGER);
+    CREATE TABLE IF NOT EXISTS episode_guides(imdb TEXT PRIMARY KEY,data TEXT,updated REAL);
+    CREATE TABLE IF NOT EXISTS series_counts(imdb TEXT PRIMARY KEY,seasons INTEGER,episodes INTEGER,updated REAL);
     CREATE TABLE IF NOT EXISTS episode_minutes(q TEXT PRIMARY KEY,minutes INTEGER);
     CREATE TABLE IF NOT EXISTS runtimes(video INTEGER PRIMARY KEY,stamp TEXT,ms INTEGER);
     CREATE TABLE IF NOT EXISTS viewing(video INTEGER PRIMARY KEY,opened REAL,finished INTEGER DEFAULT 0,position INTEGER DEFAULT 0,duration INTEGER DEFAULT 0);
@@ -615,6 +617,8 @@ def refresh_scores(for_discovery=False):
             r[0].encode()
             for r in c.execute("select distinct imdb from external_ids where imdb!=''")
         }
+        for (data,) in c.execute("select data from episode_guides"):
+            wanted.update(ep["id"].encode() for ep in json.loads(data))
     if not wanted and not for_discovery:
         return
     snapshot = HOME / "title.ratings.tsv.gz"
@@ -901,8 +905,15 @@ def worker():
                     )
                 except (ValueError, OSError, EOFError):
                     msg += " · Discovery update unavailable"
+            if not pending.is_set() and (settings().get("key") or os.getenv("TMDB_API_KEY")):
+                from . import details
+                status.update(message="Updating IMDb episode counts…")
+                try:
+                    details.refresh_counts()
+                except (ValueError, OSError, EOFError):
+                    logging.info("IMDb episode counts unavailable")
             if errors:
-                msg += f" · {errors} inaccessible locations"
+                msg += f" · {errors} inaccessible location" + ("s" if errors != 1 else "")
             if not network:
                 msg += " · Check TMDB key or internet"
             if fail and network:

@@ -64,13 +64,21 @@ The top-right **Info** button shows the source streams and how the current audio
 
 Open **Find torrents** to browse trending and top titles. The genre selector ranks the current genre catalogue by IMDb score. Choose a poster or type a title and use the arrow keys and Enter to select a suggestion. Clear the field to return to browsing.
 
-Filter results by quality and listed language, then sort by seeds or file size. TV results skip season zero, episode zero and episodes with no releases. Choose **Full season packs only** to see torrents indexed for every numbered episode in a season. The estimated size sums the listed episode sizes. **Full season magnet** opens the whole torrent, which can include extras or additional seasons. **Episode magnet** passes a file index when available. Your Windows client controls selection, destination and automatic start.
+The Watch order shelf follows the first search match or the suggestion you select. Movie collections use TMDB release dates, including separately listed prequel and sequel collections with the same base name. Click a numbered poster to see releases. TV season covers select that season. The shelf requires TMDB access and at least two entries.
+
+A Missing badge means no episode of that season is available on connected drives. Episode cards link to IMDb and show scores and vote totals from the IMDb ratings snapshot when published. Reelroom caches IMDb images as you browse, tries an episode still from MetaHub if needed, and keeps the episode number visible when artwork is unavailable.
+
+YTS releases appear first by default. Filter by quality, listed language and source format (Blu-ray, WEB, HDTV, DVD, CAM / TS or Other), or switch sorting to seeds or file size. Formats are inferred from release tags. Open the information icon and expand folders to inspect file names, types and sizes when the torrent metadata is available. TV results skip season zero, episode zero and episodes with no releases. Choose **Full season packs only** to see torrents indexed for every numbered episode in a season. The estimated size sums the listed episode sizes. **Full season magnet** opens the whole torrent, which can include extras or additional seasons. **Episode magnet** passes a file index when available. Your Windows client controls selection, destination and automatic start.
 
 **ⓘ** shows release language, audio and subtitle tags. When available, Reelroom retrieves torrent metadata from iTorrents, checks its info hash and lists each file and size. The file list can identify separate subtitle and audio files. Embedded tracks depend on the source video. Missing details appear as **Unlisted**. Add your download folder to Reelroom to index completed videos.
 
 ## Covers and privacy
 
 Episodes use an episode still from TMDB or a frame from the local episode. The series poster appears on the series card. Hover over a local cover or focus it with the keyboard to reveal the play icon.
+
+The Home banner shows movie duration or TV season details and rotates every 15 seconds when there is another available title. Use the arrow to advance immediately. Rotation pauses while a dialog is open or the browser tab is hidden.
+
+Home and Settings show the total library file count. Category headings and shelf captions count titles available on connected drives, grouping duplicate versions and counting a show once if any episode is available. Each season button shows how many episodes are in the library, including disconnected drives. Series details show published totals separately. When online lookup is enabled, Reelroom streams IMDb’s compressed title.episode dataset during a scan at most weekly after a successful match, retaining numbered episodes and their IMDb IDs for matched series. TMDB adds episode names, dates and runtimes. Open a show and choose a season to see which episodes are on your drives, disconnected, upcoming or missing. **Find torrent** opens a search filtered to that episode. **Find full season** checks the whole season for packs. Neither action starts a download. TMDB supplies fallback totals when available.
 
 Home tracks the movies and episodes you open in Reelroom. PotPlayer can resume from a saved position when its window displays the video filename. Other Windows players use their own resume settings. Mark a title as watched to finish it. After a completed episode, Home offers the next available episode in your library. With no viewing history, Home suggests a local title.
 

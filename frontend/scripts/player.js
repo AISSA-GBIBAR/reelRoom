@@ -33,7 +33,7 @@
     "preferences",
     "full",
   ].forEach((n) => (button(n).innerHTML = glyph(n)));
-  button("toggle").innerHTML = glyph("play");
+  button("toggle").innerHTML = glyph("play") + glyph("pause");
   const languages = {
     AR: "Arabic · العربية",
     EN: "English",
@@ -365,7 +365,7 @@
     );
     find("playedClock").textContent = `${clock(position)} / ${clock(duration)}`;
     find("leftClock").textContent = `−${clock(duration - position)}`;
-    button("toggle").innerHTML = glyph(video.paused ? "play" : "pause");
+    button("toggle").classList.toggle("rr-playing", !video.paused);
     button("mute").innerHTML = glyph(
       video.muted || !video.volume ? "silent" : "mute",
     );
@@ -408,6 +408,13 @@
   function leave(keepDialog = false) {
     if (preview.open) preview.close();
     const s = active;
+    const snapshot=freezeVideo();
+    previousFrame?.remove();
+    previousFrame=null;
+    if (keepDialog && snapshot) {
+      previousFrame=snapshot;
+      find("seekFrame").after(snapshot);
+    } else if (dialog.open) fadeFrame(snapshot,true);
     clearTimeout(s?.seekTimer);
     find("seekFrame").hidden = true;
     active = null;
@@ -508,6 +515,8 @@
       }
       s.ready = true;
       find("seekFrame").hidden = true;
+      fadeFrame(previousFrame);
+      previousFrame=null;
       paint();
       if (s.wantPlay)
         el.play().catch(() => {
@@ -578,7 +587,44 @@
     el.load();
     paint();
   }
-  async function open(v) {
+  // 8. One thumbnail during a title change, never a capture loop or a seek hook.
+  let origin, previousFrame;
+  function freezeVideo() {
+    if (motion.reduced.matches || video.readyState<2 || !video.videoWidth) return;
+    const frame=document.createElement("canvas");
+    frame.className="rr-frame";
+    frame.width=Math.min(800,video.videoWidth);
+    frame.height=Math.max(1,Math.round(frame.width*video.videoHeight/video.videoWidth));
+    try { frame.getContext("2d").drawImage(video,0,0,frame.width,frame.height); }
+    catch { return; }
+    return frame;
+  }
+  function fadeFrame(frame, close=false) {
+    if (!frame) return;
+    if (close) {
+      frame.style.zIndex=10;
+      document.body.append(frame);
+    }
+    const transform=close && origin ? playerTransform(origin) : "none";
+    const animation=motion.play(frame,[{opacity:1,transform:"none"},{opacity:0,transform}],"base","out");
+    animation.onfinish=animation.oncancel=()=>frame.remove();
+  }
+  function playerTransform(rect) {
+    return `translate(${rect.left+(rect.width-innerWidth)/2}px,${rect.top+(rect.height-innerHeight)/2}px) scale(${rect.width/innerWidth},${rect.height/innerHeight})`;
+  }
+  function skip(direction) {
+    seek(current()+direction*opts.skip);
+    dialog.querySelector(".rr-skip")?.remove();
+    const bubble=document.createElement("span");
+    bubble.className="rr-skip";
+    bubble.setAttribute("aria-hidden","true");
+    bubble.style[direction>0 ? "right" : "left"]="20%";
+    bubble.textContent=(direction>0 ? "+" : "−")+opts.skip+"s";
+    dialog.append(bubble);
+    motion.play(bubble,[{opacity:0,transform:"scale(.7)"},{opacity:1,offset:.24,transform:"scale(1)"},{opacity:0,transform:"scale(1.12)"}],"slow").onfinish=()=>bubble.remove();
+  }
+
+  async function open(v, trigger) {
     if (!v) return;
     const n = ++generation;
     try {
@@ -607,7 +653,14 @@
     }
     if (n !== generation) return;
     openingItem = v;
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      const card=trigger?.closest("article")?.querySelector(".poster") ||
+        trigger?.closest("#hero,#titlePage")?.querySelector(".feature-cover");
+      origin=card?.getBoundingClientRect();
+      if (!origin?.width || origin.bottom<0 || origin.top>innerHeight) origin=null;
+      dialog.showModal();
+      motion.play(dialog,[{opacity:.12,transform:origin ? playerTransform(origin) : "scale(.98)"},{opacity:1,transform:"none"}]);
+    }
     message("Opening video…");
     find("playingTitle").textContent = v.title;
     find("playingKind").textContent = detail(v);
@@ -849,6 +902,7 @@
         b.textContent = (option.exact ? "Exact release · " : "") + option.label;
         b.onclick = () => subtitle("sub-select", { choice: option.choice });
         list.append(b);
+        if (list.childElementCount<=6) motion.rise(b,6,(list.childElementCount-1)*motion.ms("stagger-step"));
       }
       find("subStatus").textContent = list.childElementCount
         ? `Choose a ${languages[lang] || lang} subtitle for this release.`
@@ -972,6 +1026,8 @@
   };
   dialog.addEventListener("pointermove", wake);
   function lockControls(locked) {
+    if (locked!==dialog.classList.contains("locked"))
+      motion.play(find("controlLock").querySelector("svg"),[{transform:"scale(.75) rotate(-12deg)"},{transform:"none"}],"base","spring");
     dialog.classList.toggle("locked", locked);
     find("controlLock").setAttribute("aria-pressed", String(locked));
     find("controlLock").title = locked ? "Unlock controls" : "Lock controls";
@@ -1031,8 +1087,8 @@
     else if (key === "c") {
       find("subOn").checked = !find("subOn").checked;
       captions();
-    } else if (key === "arrowleft") seek(current() - opts.skip);
-    else if (key === "arrowright") seek(current() + opts.skip);
+    } else if (key === "arrowleft") skip(-1);
+    else if (key === "arrowright") skip(1);
     else if (key === " " && !e.target.closest("button")) toggle();
     else return;
     e.preventDefault();
@@ -1069,10 +1125,10 @@
           toggle();
           break;
         case "rewind":
-          seek(current() - opts.skip);
+          skip(-1);
           break;
         case "forward":
-          seek(current() + opts.skip);
+          skip(1);
           break;
         case "full":
           await full();
@@ -1094,7 +1150,7 @@
               (action === "queue-prev" ? -1 : 1) *
               find("queueList").clientWidth *
               0.85,
-            behavior: "smooth",
+            behavior: motion.reduced.matches ? "instant" : "smooth",
           });
           break;
         case "info":

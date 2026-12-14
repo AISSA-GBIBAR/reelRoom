@@ -39,7 +39,7 @@ sealed class Reelroom : Form {
         try {
             using (var client = new WebClient { Proxy = null }) {
                 string health = await client.DownloadStringTaskAsync(server + "health");
-                return health.Contains("\"app\": \"reelroom\"") && health.Contains("\"version\": 18");
+                return health.Contains("\"app\": \"reelroom\"") && health.Contains("\"version\": 22");
             }
         } catch (WebException) { return false; }
     }

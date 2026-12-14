@@ -23,7 +23,13 @@ body:has(#releasePage:not([hidden])) header>.icon {margin-left:auto}
 .release-content details[open] summary {color:#ff7888}
 .release-content details[open] {padding-bottom:12px}
 #releaseStatus {color:#a6a7b4;min-height:1.4em;margin-bottom:14px}
-.release-title {display:grid;grid-template-columns:96px minmax(145px,1fr) minmax(320px,3fr);gap:20px;padding:20px 0;border-top:1px solid #ffffff22;align-items:start}
+#watchOrder .shelf article {flex:0 0 clamp(130px,14vw,190px)}
+#watchOrder .card b {white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#watchOrder .part {color:#fff;font-weight:700;font-size:14px;margin:12px 0 6px}
+#watchOrder .part::before,#watchOrder .part::after {background:#e74758}
+#watchOrder article:first-child .part::before,#watchOrder article:last-child .part::after {visibility:hidden}
+#watchOrder .rail {margin:18px 0 28px}
+.release-title {scroll-margin-top:92px;display:grid;grid-template-columns:96px minmax(145px,1fr) minmax(320px,3fr);gap:20px;padding:20px 0;border-top:1px solid #ffffff22;align-items:start}
 .release-cover {display:grid;place-items:center;position:relative;aspect-ratio:2/3;border-radius:7px;overflow:hidden;background:#262329;text-align:center;color:#b9b9c0;font-size:12px}
 .release-cover img {width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
 .release-meta h3 {margin:0 0 4px}
@@ -48,11 +54,10 @@ body:has(#releasePage:not([hidden])) header>.icon {margin-left:auto}
 .release-option .magnet-actions .release-info {background:transparent;font-size:22px;padding:3px 10px;justify-self:end}
 .magnet-actions button:hover {filter:brightness(1.2)}
 #releaseInfo {width:min(720px,94vw);overflow-wrap:anywhere}
-#releaseSummary dl,#releaseFiles>div {display:grid;gap:9px 18px;grid-template-columns:minmax(0,1fr) minmax(0,3fr);font-size:14px}
+#releaseSummary dl {display:grid;gap:9px 18px;grid-template-columns:minmax(0,1fr) minmax(0,3fr);font-size:14px}
 #releaseSummary dt {color:#b9b8c4}
 #releaseSummary dd {margin:0}
 #releaseFiles {margin-top:20px}
-#releaseFiles>div {grid-template-columns:minmax(0,1fr) auto;border-top:1px solid #ffffff20;padding:10px 0}
 #releaseFiles small {display:block;color:#f3d197}
 #releaseFiles h3 {margin-bottom:12px}
 @media(max-width:850px){.release-title{grid-template-columns:76px minmax(0,1fr);gap:12px}.release-choices{grid-column:2}}
@@ -62,3 +67,16 @@ body:has(#releasePage:not([hidden])) header>.icon {margin-left:auto}
   .release-controls{flex-wrap:wrap}.release-controls select:last-child{flex-basis:100%}
   .release-content summary small{display:block;float:none;margin:2px 0 0 16px}
 }
+.file-tree {font-size:14px}
+.file-tree details > :not(summary) {margin-left:16px;border-left:1px solid #ffffff20}
+.file-tree .file-entry {display:flex;align-items:center;gap:9px;padding:10px 6px;border-top:1px solid #ffffff12}
+.file-tree .file-entry span {overflow-wrap:anywhere;flex:1}
+.file-tree .file-entry b {color:#acafbd;font-size:12px;font-weight:500}
+.file-tree .file-entry svg {width:18px;height:18px;flex:none;color:#a6b2c6}
+.file-tree summary.file-entry {cursor:pointer;background:#ffffff05}
+.file-tree summary.file-entry:hover {background:#ffffff0d}
+.file-tree summary.file-entry svg {color:#f1c478}
+.file-tree summary::before {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+.file-tree details[open]>summary::before {transform:rotate(45deg)}
+.file-tree [title="Video"] svg {color:#fb7284}
+.file-tree [title="Subtitle"] svg {color:#75c9fa}

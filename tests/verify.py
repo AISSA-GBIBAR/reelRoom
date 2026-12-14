@@ -147,6 +147,14 @@ with patch.object(app, "choose", return_value=str(root)), patch.object(
         lib.refresh_scores()
     page.reload()
     page.wait_for_selector(".card")
+    first_title = page.inner_text("#hero h1")
+    page.click(".hero-next")
+    assert page.inner_text("#hero h1") != first_title
+    assert "1 movie on your drives" in page.inner_text("#content")
+    page.click('nav [data-name="Movies"]')
+    assert page.inner_text("#status").startswith("1 movie on your drives")
+    page.click('nav [data-name="Home"]')
+    assert page.inner_text("#status").startswith("3 videos")
     assert page.locator('article a[href$="/tt1000001/"]').inner_text().find("7.4") >= 0
     assert page.locator('article a[href$="/tt1000002/"]').inner_text().find("8.0") >= 0
     page.screenshot(
@@ -182,6 +190,25 @@ with patch.object(app, "choose", return_value=str(root)), patch.object(
     page.wait_for_selector("#hero")
     page.locator('.card[data-group="true"]').first.click()
     page.wait_for_selector("#titlePage h1")
+    assert page.inner_text(".seasons small") == "1 episode"
+    page.evaluate("""() => {
+      state.guides = {tt1000002:[{season:1,episode:2,id:"tt1000003"},
+        {season:2,episode:1,id:"tt1000010",title:"Return",score:8.6,votes:3825},
+        {season:2,episode:2,id:"tt1000011",title:"Finale"}]};
+      render();
+    }""")
+    page.route("**/episode-art/*", lambda route: route.fulfill(path=str(img)))
+    page.locator(".seasons button").nth(1).click()
+    assert page.locator(".guide-missing").count() == 2
+    assert page.locator(".seasons .active .season-missing").inner_text() == "Missing"
+    assert page.locator(".season-missing").count() == 1
+    assert "8.6/10" in page.locator(".guide-missing .imdb").first.inner_text()
+    assert "votes" in page.locator(".guide-missing .imdb-votes").first.inner_text()
+    assert page.locator(".guide-missing img").first.get_attribute("src").endswith("tt1000010.jpg")
+    assert page.locator(".guide-head button").inner_text() == "Find full season"
+    assert page.locator(".guide-missing button").last.get_attribute("data-name") == "2:2"
+    page.locator(".seasons button").first.click()
+    assert page.locator(".on-drive").count() == 1
     assert "Café" in page.locator("#titlePage h1").inner_text()
     assert not played
     page.locator("[data-act=return-title]").click()
