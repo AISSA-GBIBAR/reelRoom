@@ -25,6 +25,7 @@ DEFAULTS = dict(
     opacity=0.65,
     volume=1,
     speed=1,
+    boost=True,
     sound="original",
 )
 FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,asf,mpeg,mpegts,flv,ogg,rm,mxf,dv,mpegvideo,asf_o,h264,hevc,av1,ivf,m4v,nut,w64,amv,yuv4mpegpipe,flic,wtv"
@@ -67,6 +68,8 @@ def save_prefs(data):
                 values[k] = v
             elif k == "player" and v in ("app", "windows"):
                 values[k] = v
+            elif k == "boost" and isinstance(v, bool):
+                values[k] = v
             elif k == "sound" and v in ("original", "night", "dialogue", "clarity"):
                 values[k] = v
             elif k == "language" and re.fullmatch(
@@ -84,6 +87,8 @@ def save_prefs(data):
 
 
 def inputs(path):
+    if hasattr(path, "url"):
+        return ["-protocol_whitelist","http,tcp","-format_whitelist",FORMATS,"-i",path.url]
     return [
         "-protocol_whitelist",
         "file",
@@ -96,7 +101,10 @@ def inputs(path):
 
 @functools.lru_cache(maxsize=128)
 def probe(path, stamp):
-    info = lib.ff(inputs(path)).stderr.decode("utf-8", "replace")
+    args = inputs(path)
+    if hasattr(path,"url"):
+        args = ["-analyzeduration","900000","-probesize","1048576","-rw_timeout","10000000",*args]
+    info = lib.ff(args).stderr.decode("utf-8", "replace")
     video = next(
         (s for s in info.splitlines() if "Video: " in s and "(attached pic)" not in s),
         "",
@@ -186,9 +194,10 @@ class Session:
     touched: float = field(default_factory=time.monotonic)
     choices: dict = field(default_factory=dict)
     stream: object = None
+    remote: dict = None
 
 
-def start(video):
+def start(video, restart=False):
     path = lib.playable(video)
     st = path.stat()
     with lib.db() as c:
@@ -196,7 +205,7 @@ def start(video):
         prior = c.execute(
             "select position,finished from viewing where video=?", (video,)
         ).fetchone()
-        position = prior[0] / 1000 if prior and not prior[1] else 0
+        position = lib.resume_ms(prior, restart) / 1000
         opened = time.time()
         c.execute(
             "insert into viewing(video,opened,position,duration) values(?,?,?,?) on conflict(video) do update set opened=excluded.opened,finished=0,position=excluded.position,duration=excluded.duration",
@@ -227,6 +236,8 @@ def close(token):
         s = SESSIONS.pop(token, None)
         if s and s.stream and s.stream.poll() is None:
             s.stream.kill()
+        if s and s.remote:
+            threading.Thread(target=s.path.close, daemon=True).start()
 
 
 def progress(data):
@@ -240,7 +251,8 @@ def progress(data):
                 pos = min(pos, duration)
             with lib.db() as c:
                 c.execute(
-                    "update viewing set position=?,duration=?,finished=? where video=? and opened=?",
+                    ("update stream_history set position=?,duration=?,finished=? where id=? and opened=?" if s.remote else
+                     "update viewing set position=?,duration=?,finished=? where video=? and opened=?"),
                     (
                         round(pos * 1000),
                         round(duration * 1000),
@@ -256,7 +268,7 @@ def progress(data):
 
 
 def native(handler, path, mime):
-    size = path.stat().st_size
+    size = path.size if hasattr(path,"chunks") else path.stat().st_size
     value = handler.headers.get("Range")
     first, last = 0, size - 1
     if value:
@@ -280,6 +292,14 @@ def native(handler, path, mime):
     if value:
         handler.send_header("Content-Range", f"bytes {first}-{last}/{size}")
     handler.end_headers()
+    if hasattr(path,"chunks"):
+        handler.close_connection = True
+        try:
+            for chunk in path.chunks(first,last):
+                handler.wfile.write(chunk)
+        except (RuntimeError, OSError):
+            pass
+        return
     with path.open("rb") as file:
         file.seek(first)
         remaining = last - first + 1
@@ -431,7 +451,7 @@ def serve(handler):
         return handler.send({}, code=404)
     try:
         s = session(match[1])
-        path = lib.playable(s.video)
+        path = s.path if s.remote else lib.playable(s.video)
         if path != s.path:
             raise ValueError("Video moved. Reopen it.")
         query = parse_qs(url.query)

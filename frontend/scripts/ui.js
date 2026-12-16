@@ -13,6 +13,7 @@ const $ = (s) => document.querySelector(s),
         })[c],
     );
 const paths = {
+  sources:"M3 4h18v6H3zM3 14h18v6H3zM6 7h2m-2 10h2",
   forward: "M9 5l7 7-7 7",
   directory: "M2 20V5h7l3 3h10v12z",
   document: "M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h5",
@@ -40,7 +41,7 @@ const kinds = ["Movies", "TV Series", "Other Videos"],
   form = $("#editForm"),
   field = (n) => form.elements.namedItem(n);
 let state = { items: [], roots: [], status: {} },
-  category = location.hash === "#find-torrents" ? "Find torrents" : "Home",
+  category = location.hash === "#find-torrents" ? "Find torrents" : location.hash.startsWith("#stream") ? "Streaming" : "Home",
   series = "",
   season = null,
   editing = 0,
@@ -93,6 +94,8 @@ async function api(path, data = {}) {
   }
   return v;
 }
+// Positions in the library are milliseconds, player sessions use seconds.
+const canResume = v => !!v && !v.finished && v.position >= 60000;
 function titles(historyOnly = false) {
   const versions = new Map();
   for (const file of state.items) {
@@ -103,7 +106,7 @@ function titles(historyOnly = false) {
   const list = [];
   for (const files of versions.values()) {
     const candidates = historyOnly
-      ? files.filter((v) => v.opened && !v.finished && !v.hiddenFromContinue)
+      ? files.filter((v) => v.opened && canResume(v) && !v.hiddenFromContinue)
       : files;
     if (!candidates.length) continue;
     candidates.sort(
@@ -170,7 +173,7 @@ function groups() {
     g.count++;
     if (v.available) {
       const current = g.playTarget;
-      const rank = x => x.finished ? 0 : x.position ? 2 : 1;
+      const rank = x => x.finished ? 0 : canResume(x) ? 2 : 1;
       if (!current || rank(v) > rank(current) || (rank(v) === rank(current) &&
           (rank(v) === 2 ? v.opened > current.opened :
             v.season < current.season || (v.season === current.season && v.episode < current.episode)))) {
@@ -206,11 +209,14 @@ function rating(v) {
   return `<a class="imdb" href="https://www.imdb.com/title/${info.id}/" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}"><span class="imdb-score"><b>IMDb</b> ${Number.isFinite(info.score) ? `<span class="rr-numeral"><span class="rr-score" data-steps="${[0,.3,.6,.8,.95].map(n=>(n*info.score).toFixed(1)+"/10").join("&#10;")}">${score}</span></span>` : score} <span aria-hidden="true">↗</span></span>${votes ? `<span class="imdb-votes">${votes}</span>` : ""}</a>`;
 }
 function watchBadge(v) {
-  if (v.group || (!v.finished && !(v.position > 0))) return "";
+  if (v.group || (!v.finished && !canResume(v))) return "";
   return `<span class="watch-badge" style="--watched:${v.finished ? 100 : Math.min(100,100*v.position/(v.duration || Infinity))}%">${v.finished ? "✓ Completed" : "Resume · " + timeLabel(v.position)}</span>`;
 }
 function cover(v, direct = true) {
-  return `<span class="poster">${v.guideStill ? `<img loading="lazy" src="/episode-art/${esc(v.guideStill)}.jpg" alt="">` : v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}${watchBadge(v)}${!direct || v.available === false ? "" : `<span class="play-overlay" aria-hidden="true">${icon("play")}</span>`}</span>`;
+  return `<span class="poster">${v.remote ? `<img loading="lazy" alt="" src="${esc(streams.image(v))}">` : v.guideStill ? `<img loading="lazy" src="/episode-art/${esc(v.guideStill)}.jpg" alt="">` : v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}${watchBadge(v)}${!direct || v.available === false ? "" : `<span class="play-overlay" aria-hidden="true">${icon("play")}</span>`}</span>`;
+}
+function findBadge() {
+  return `<button class="cover-find" aria-label="Find this in Find torrents">${icon("search")}<span>Find this</span></button>`;
 }
 function card(v, history = false) {
   const versions =
@@ -227,16 +233,16 @@ function card(v, history = false) {
     ? `<span class="part" title="${esc(v.collection)} · Release order">${v.part}</span>`
     : "";
   const target = v.group ? v.playTarget : v;
-  const quickLabel = target && esc((target.position && !target.finished ? "Resume " : "Play ") + v.title + (v.group ? " · " + episode(target) : ""));
+  const quickLabel = target && esc((canResume(target) ? "Resume " : "Play ") + v.title + (v.group ? " · " + episode(target) : ""));
   const quick = target?.available && v.kind !== kinds[2]
-    ? `<div class="quick-zone"><button class="quick-play" data-act="play" data-id="${target.id}" aria-label="${quickLabel}" title="${quickLabel}">${icon("play")}</button></div>` : "";
+    ? `<div class="quick-zone">${canResume(target) ? `<button class="restart" data-act="restart" data-id="${target.id}">${icon("refresh")}Start over</button>` : ""}<button class="quick-play" data-act="play" data-id="${target.id}" aria-label="${quickLabel}" title="${quickLabel}">${icon("play")}</button></div>` : "";
   const runtime = tv(v) && !v.group && (v.duration || v.publishedMinutes)
     ? `<span class="episode-time" title="${v.duration ? 'File duration' : 'Published runtime via TMDB'}">${v.duration ? timeLabel(v.duration) : v.publishedMinutes + " min"}</span>` : "";
   return `<article class="${v.available === false ? "unavailable" : ""}">
-    <button class="card" data-act="${v.kind === kinds[2] ? "play" : "title"}" data-group="${!!v.group}" data-id="${v.id}" title="${esc(v.title)}">
+    <button class="card" data-act="${v.kind === kinds[2] ? "play" : "title"}" data-group="${!!v.group}" data-id="${v.id}">
       ${cover(v, v.kind === kinds[2])}${part}${status}<b>${esc(v.title)}</b>
       <small>${runtime}${esc(detail(v))}</small>
-    </button>${quick}${rating(v)}${versions}<div class="card-tools">${remove}${edit}</div></article>`;
+    </button>${quick}${v.available===false ? streamOffline(v) : ""}${v.kind === kinds[2] ? "" : findBadge()}${rating(v)}${versions}<div class="card-tools">${remove}${edit}</div></article>`;
 }
 function matches() {
   const q = norm(search.value);
@@ -312,7 +318,9 @@ function shelf(title, cards, options = {}) {
 function discoveryCard(v) {
   if (!/^tt[0-9]+$/.test(v.id)) return "";
   const url = `https://www.imdb.com/title/${v.id}/`;
-  return `<article><a class="card catalog-card" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(v.title)} on IMDb"><span class="poster">${v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}<span class="play-overlay" aria-hidden="true">↗</span></span><b>${esc(v.title)}</b><small>${esc(v.kind)} · ${esc(v.date || "")}</small></a>${rating({ title: v.title, imdb: { id: v.id, score: v.score, votes: v.votes } })}</article>`;
+  const local=state.items.some(file=>file.available && (file.seriesImdb||file.imdb)?.id===v.id);
+  const online=local?"":`<button class="offline-stream" data-online="play" data-discovery="true">${icon("play")}Stream now</button>`;
+  return `<article><a class="card catalog-card" data-kind="${esc(v.kind)}" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Details for ${esc(v.title)}"><span class="poster">${v.art ? `<img loading="lazy" src="/art/${esc(v.art)}" alt="">` : `<strong>${esc(v.title)}</strong>`}<span class="play-overlay" aria-hidden="true">↗</span></span><b>${esc(v.title)}</b><small>${esc(v.kind)} · ${esc(v.date || "")}</small></a>${online}${findBadge()}${rating({ title: v.title, imdb: { id: v.id, score: v.score, votes: v.votes } })}</article>`;
 }
 
 function discoveryRows() {
@@ -353,7 +361,7 @@ function homeFeature(titles) {
       (v) =>
         v.available &&
         !v.hiddenFromContinue &&
-        v.opened &&
+        v.opened && (v.finished || canResume(v)) &&
         v.kind !== "Other Videos",
     )
     .sort((a, b) => b.opened - a.opened);
@@ -470,13 +478,13 @@ function titleFacts(v, data) {
 
 function trailerLinks(data) {
   const links = [];
-  if (/^vi\d+$/.test(data.imdbTrailer))
-    links.push(["IMDb trailer", "https://www.imdb.com/video/" + data.imdbTrailer + "/"]);
   for (const clip of data.trailers || []) {
     if (/^[\w-]{11}$/.test(clip.key))
       links.push([clip.name, "https://www.youtube.com/watch?v=" + clip.key]);
   }
-  return links.map(([name, url], i) => `<a class="trailer" href="${url}" target="_blank" rel="noopener noreferrer" title="${esc(name)}">${icon("play")}${i ? esc(name) : "Watch trailer"} ↗</a>`).join("");
+  if (/^vi\d+$/.test(data.imdbTrailer))
+    links.push(["IMDb trailer", "https://www.imdb.com/video/" + data.imdbTrailer + "/"]);
+  return links.map(([name, url], i) => `<a class="trailer" href="${url}" target="_blank" rel="noopener noreferrer" title="${esc(name)}">${icon("play")}${i ? esc(name) : "Watch trailer"}</a>`).join("");
 }
 
 const pendingTitles = new Map();
@@ -486,10 +494,10 @@ function renderTitle(v) {
   const image = v.backdrop || v.frame || v.art;
   const target = v.group ? v.playTarget : v;
   const label = v.group ? "TV series" : tv(v) ? detail(v) : v.kind === kinds[0] ? "Movie" : "Video";
-  const resume = target?.position && !target.finished;
+  const resume = canResume(target);
   const action = target?.available
     ? `<button class="red" data-act="play" data-id="${target.id}">${icon("play")}${resume ? "Resume" : "Play"}${v.group ? " · " + episode(target) : ""}${resume ? " · " + timeLabel(target.position) : ""}</button>`
-    : '<span class="offline-label">Unavailable on your drives. Reconnect your drive and refresh.</span>';
+    : '<span class="offline-label">Unavailable on your drives. Reconnect your drive and refresh.</span>' + streamOffline(v,true);
   page.innerHTML = `${image ? `<img class="backdrop" src="/art/${esc(image)}" alt="">` : ""}
     <div class="title-copy">
       <div class="title-nav"><button class="plain" data-act="return-title">← Back</button>
@@ -497,7 +505,7 @@ function renderTitle(v) {
       <div class="eyebrow">${esc(label)}</div><h1>${esc(v.title)}</h1>
       <div class="title-meta">${rating(v)}<div class="facts">${titleFacts(v,{})}</div></div>
       <div class="genres"></div>
-      <div class="actions">${action}
+      <div class="actions">${action}${resume && target.available ? `<button data-act="restart" data-id="${target.id}">${icon("refresh")}Start over</button>` : ""}
         ${tv(v) && !v.group ? `<button data-act="series" data-id="${v.id}">View series</button>` : ""}
       </div>
       <div class="synopsis" aria-live="polite">Loading details…</div>
@@ -600,7 +608,7 @@ function seriesEpisodes(local) {
       <a class="card" href="https://www.imdb.com/title/${esc(ep.id)}/" target="_blank" rel="noopener noreferrer">
         <span class="poster"><strong>${episode(ep)}</strong><img loading="lazy" alt="" src="/episode-art/${esc(ep.id)}.jpg"><span>${episode(ep)} ↗</span></span>
         <b>${esc(title)}</b><small>${esc([future ? "Upcoming" : "Missing",ep.aired, ep.minutes && ep.minutes+" min"].filter(Boolean).join(" · "))}</small>
-      </a>${rating({title,imdb:ep})}${find(ep)}</article>`;
+      </a>${streamOffline(show,false,ep)}${findBadge()}${rating({title,imdb:ep})}${find(ep)}</article>`;
   }).join("");
   return `<div class="seasons">${tabs}</div>
     <div class="guide-head"><small>${guide.length ? "IMDb episode guide" : "Library episodes"} · ${count} of ${selected.length} on your drives</small>${selected.some(ep=>ep.published && !available(ep)) ? find() : ""}</div>
@@ -630,7 +638,7 @@ function renderFeature(list, advance = false) {
     v && (tv(v) && !v.group ? v.art : v.backdrop || v.frame || v.art);
   if (!hero.hidden)
     hero.innerHTML = v
-      ? `${backdrop ? `<img class="backdrop" src="/art/${backdrop}" alt="">` : ""}<div class="copy"><div class="eyebrow">${label}</div><h1>${esc(v.title)}</h1><p>${esc(featureFacts(v))}</p>${rating(v)}<div class="actions"><button class="red" data-act="${v.group ? "series" : "play"}" data-id="${v.id}">${icon("play")}${v.group ? "View episodes" : v.position && !v.finished ? "Resume at " + timeLabel(v.position) : "Play"}</button>${label === "Continue watching" ? `<button data-act="finish" data-id="${v.id}">Mark as watched</button>` : ""}</div></div>${v.art ? `<button class="feature-cover hero-info ${tv(v) && !v.group ? "landscape" : ""}" data-act="title" data-id="${v.id}" data-group="${!!v.group}" aria-label="Details for ${esc(v.title)}"><img src="/art/${esc(v.art)}" alt=""></button>` : ""}`
+      ? `${backdrop ? `<img class="backdrop" src="/art/${backdrop}" alt="">` : ""}<div class="copy"><div class="eyebrow">${label}</div><h1>${esc(v.title)}</h1><p>${esc(featureFacts(v))}</p>${rating(v)}<div class="actions"><button class="red" data-act="${v.group ? "series" : "play"}" data-id="${v.id}">${icon("play")}${v.group ? "View episodes" : canResume(v) ? "Resume at " + timeLabel(v.position) : "Play"}</button>${label === "Continue watching" ? `<button data-act="finish" data-id="${v.id}">Mark as watched</button>` : ""}</div></div>${v.art ? `<button class="feature-cover hero-info ${tv(v) && !v.group ? "landscape" : ""}" data-act="title" data-id="${v.id}" data-group="${!!v.group}" aria-label="Details for ${esc(v.title)}"><img src="/art/${esc(v.art)}" alt=""></button>` : ""}`
       : `<div class="copy"><div class="eyebrow">Your local collection</div><h1>Your private<br>cinema<em>.</em></h1><p>Bring your movies, series and personal videos together. Choose a folder to start your library.</p><div class="actions"><button class="red" data-act="add">${icon("folder")}Add video folder</button></div></div>`;
   if (slides.length > 1) {
     hero.insertAdjacentHTML("beforeend", `<button class="hero-next" aria-label="Next featured title" title="Next featured title" data-act="next-feature">${icon("forward")}</button>`);
@@ -655,7 +663,7 @@ function render() {
     hero = $("#hero"),
     heading = $("#heading"),
     body = $("#content");
-  $("nav").innerHTML = ["Home", ...kinds, "Find torrents"]
+  $("nav").innerHTML = ["Home", ...kinds, "Streaming", "Find torrents"]
     .map(
       (k) =>
         `<button class="${category === k ? "active" : ""}" data-act="nav" data-name="${k}">${k}</button>`,
@@ -669,10 +677,13 @@ function render() {
   updateCounts(list);
   hero.hidden = !!(chosen || series || category !== "Home");
   if (hero.hidden) heroTimer?.cancel();
+  const streaming = category === "Streaming";
+  $("#streamPage").hidden = !streaming;
   const finding = category === "Find torrents";
   $("#releasePage").hidden = !finding;
-  body.closest(".library").hidden = finding || !!(chosen && !chosen.group);
-  search.closest(".search").hidden = finding;
+  body.closest(".library").hidden = streaming || finding || !!(chosen && !chosen.group);
+  search.closest(".search").hidden = finding || streaming;
+  if (streaming) return streams.render();
   if (finding) {
     if (!$("#releaseQuery").value.trim()) browseReleases();
     return;
@@ -865,13 +876,15 @@ async function run(a, id, name, group, source) {
     await load();
     return;
   }
-  if (a === "play") {
+  if (a === "play" || a === "restart") {
+    const restart = a === "restart";
+    if (restart && !confirm(`Start “${v.title}” from the beginning? Your saved position at ${timeLabel(v.position)} will be replaced.`)) return;
     if ((state.playerPrefs?.player || "app") === "app") {
-      await window.reelPlayer.open(v,source);
+      await window.reelPlayer.open(v,source,restart);
       return;
     }
     try {
-      await api("play", { id });
+      await api("play", { id, restart });
     } catch (error) {
       await load(true);
       throw error;
@@ -914,9 +927,9 @@ async function run(a, id, name, group, source) {
       series = "";
       const oldCategory = category;
       category = a === "back" ? previous?.category || "Home" : name || "Home";
-      if (oldCategory !== category && [oldCategory, category].includes("Find torrents")) {
+      if ((oldCategory !== category || history.state?.streamTitle) && [oldCategory, category].some(k=>k==="Find torrents" || k==="Streaming")) {
         history.replaceState(saved, "");
-        history.pushState({category}, "", category === "Find torrents" ? "#find-torrents" : location.pathname);
+        history.pushState({category}, "", category === "Find torrents" ? "#find-torrents" : category==="Streaming" ? "#stream" : location.pathname);
       }
     }
     search.value = a === "back" ? previous?.q || "" : "";
@@ -986,11 +999,10 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (!b.dataset.act) return;
-  if (b.matches(".unavailable .card")) {
+  if (b.matches(".unavailable .card[data-act=play]")) {
     toast("Unavailable on your drives. Reconnect the drive and refresh.");
     motion.play(b, [0,-4,3,-2,0].map(x=>({transform:"translateX("+motion.distance(x)+"px)"})));
-    // Keep cached details available in View all, including the offline episode guide.
-    if (b.closest(".shelf") || b.dataset.act === "play") return;
+    return;
   }
   b.disabled = true;
   try {
@@ -1176,7 +1188,7 @@ function watchingExit(id) {
 // 5. Keep coordinates and identity in history, never DOM nodes.
 history.scrollRestoration="manual";
 function librarySnapshot(source) {
-  return {category,series,season,selection,y:scrollY,
+  return {streamTitle:history.state?.streamTitle,category,series,season,selection,y:scrollY,
     shelves:[...document.querySelectorAll("#content .rail")].map(r=>[r.querySelector("h3").textContent,r.querySelector(".shelf").scrollLeft]),
     origin:source && {hero:source.matches(".hero-info"),id:source.dataset.id,
       shelf:source.closest(".rail")?.querySelector("h3").textContent}};
@@ -1351,3 +1363,136 @@ function scanFeedback() {
     successTimer=setTimeout(()=>button.classList.remove("rr-complete"),1400);
   }
 }
+
+
+// Trailers stay inside a native dialog. Reset the frame to stop sound on Escape.
+const trailerPlayer = $("#trailerPlayer");
+document.addEventListener("click", e => {
+  const link = e.target.closest(".trailer");
+  if (!link) return;
+  e.preventDefault();
+  const url = new URL(link.href);
+  const key = url.searchParams.get("v");
+  const imdb = url.pathname.match(/^\/video\/(vi\d+)\/$/);
+  const src = key && /^[\w-]{11}$/.test(key)
+    ? "https://www.youtube-nocookie.com/embed/"+key+"?autoplay=1&rel=0"
+    : imdb && "https://www.imdb.com/videoembed/"+imdb[1]+"/";
+  if (!src) return;
+  trailerPlayer.querySelector("strong").textContent = link.title;
+  trailerPlayer.querySelector("a").href = link.href;
+  // Insert with src already assigned so the player adds no Back history entry.
+  const frame = $("#trailerTemplate").content.firstElementChild.cloneNode();
+  frame.src = src;
+  trailerPlayer.querySelector("a").before(frame);
+  trailerPlayer.showModal();
+});
+trailerPlayer.onclose = () => trailerPlayer.querySelector("iframe")?.remove();
+
+// Cover actions share the existing search and episode filters.
+function localCover(card) {
+  if (card.closest(".stream-card")) return streams.lookup(card);
+  if (card.dataset.group === "true") return groups().find(g=>g.group && g.id === +card.dataset.id);
+  if (card.dataset.id) return item(card.dataset.id);
+  const id = card.parentElement.querySelector(".imdb[href]")?.href.match(/tt\d+/)?.[0];
+  if (!id) return;
+  return groups().find(g=>(g.group ? g.seriesImdb : g.imdb)?.id === id);
+}
+function findCover(article) {
+  const card = article.querySelector(".card");
+  const missing = article.querySelector(".find-missing");
+  if (missing) return missing.click();
+  if (!card.dataset.id && !card.matches(".catalog-card")) return card.click();
+  const v = localCover(card);
+  if (v && tv(v) && !v.group && v.seriesImdb?.id)
+    return findEpisode(v, v.season+":"+v.episode);
+  const isSeries = v ? tv(v) : card.dataset.kind === kinds[1];
+  const title = v?.series && isSeries ? v.series : card.querySelector("b").textContent;
+  const info = v ? (isSeries ? v.seriesImdb : v.imdb) :
+    {id:card.href.match(/tt\d+/)?.[0],score:null};
+  history.replaceState(librarySnapshot(),"");
+  history.pushState({category:"Find torrents"},"","#find-torrents");
+  category = "Find torrents";
+  selection = season = null;
+  series = "";
+  releaseKind.value = isSeries ? "series" : "movie";
+  releaseQuery.value = title;
+  render();
+  window.scrollTo(0,0);
+  return searchReleases(info?.id ? {...info,title,year:v?.year} : undefined);
+}
+
+// A single non-modal preview floats outside the scrolling shelf.
+const peek = document.createElement("aside");
+peek.id = "coverPeek";
+peek.hidden = true;
+document.body.append(peek);
+let hoveredCover, peekTimer, leaveTimer;
+function closePeek() {
+  clearTimeout(peekTimer);
+  clearTimeout(leaveTimer);
+  hoveredCover = null;
+  peek.hidden = true;
+}
+function previewCover(article) {
+  const card = article.querySelector(".card");
+  if (!article.isConnected || !article.matches(":hover") || document.querySelector("dialog[open]")) return closePeek();
+  const v = localCover(card);
+  const target = v?.group ? v.playTarget : v;
+  const rect = card.querySelector(".poster").getBoundingClientRect();
+  const facts = v ? featureFacts(v) : card.querySelector("small")?.textContent;
+  const score = article.querySelector(".imdb-score")?.textContent;
+  const label = target?.available ? (canResume(target) ? "Resume · "+timeLabel(target.position) : "Play")
+    : article.querySelector(".cover-find") ? "Find this" : "";
+  peek.innerHTML = `<strong>${esc(card.querySelector("b").textContent)}</strong>
+    <small>${esc(facts)}${score ? " · "+esc(score) : ""}</small><p></p>
+    ${label ? `<button class="red">${icon(target?.available ? "play" : "search")}${label}</button>` : ""}`;
+  peek.hidden = false;
+  const place = () => {
+    const x = Math.max(10,Math.min(innerWidth-peek.offsetWidth-10,rect.left+(rect.width-peek.offsetWidth)/2));
+    const y = rect.top-peek.offsetHeight;
+    peek.style.left = x+"px";
+    peek.style.top = Math.max(8,y>68 ? y+2 : Math.min(innerHeight-peek.offsetHeight-8,rect.top+4))+"px";
+  };
+  place();
+  peek.onclick = e => {
+    if (!e.target.closest("button")) return;
+    closePeek();
+    if (target?.remote) streams.choose(target,card);
+    else if (target?.available) run("play",target.id,null,false,card).catch(err=>toast(err.message));
+    else findCover(article);
+  };
+  if (v && v.kind !== kinds[2]) {
+    const story = peek.querySelector("p");
+    (v.remote ? streams.details(v) : api("details",{id:v.id,group:!!v.group})).then(data=>{
+      if (!story.isConnected || hoveredCover !== article || !data.overview) return;
+      story.textContent = data.overview;
+      place();
+    }).catch(()=>{});
+  }
+}
+document.addEventListener("pointerover", e => {
+  if (e.pointerType !== "mouse") return;
+  const article = e.target.closest("main article");
+  if (peek.contains(e.target) || (article && article === hoveredCover)) {
+    clearTimeout(leaveTimer);
+    return;
+  }
+  if (!article?.querySelector(":scope > .card .poster") || !e.target.closest(".poster,.quick-zone,.cover-find,.card-tools,.versions")) return;
+  closePeek();
+  hoveredCover = article;
+  peekTimer = setTimeout(()=>previewCover(article),3000);
+});
+document.addEventListener("pointerout", e => {
+  if (!hoveredCover || (!hoveredCover.contains(e.target) && !peek.contains(e.target))) return;
+  if (e.relatedTarget instanceof Node && (hoveredCover.contains(e.relatedTarget) || peek.contains(e.relatedTarget))) return;
+  leaveTimer = setTimeout(closePeek,160);
+});
+document.addEventListener("click",e=>{
+  const badge = e.target.closest(".cover-find");
+  if (badge) findCover(badge.closest("article"));
+  closePeek();
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape") closePeek();});
+window.addEventListener("scroll",closePeek,true);
+window.addEventListener("resize",closePeek);
+window.addEventListener("blur",closePeek);

@@ -803,7 +803,7 @@ main article .card-tools,main article .versions,.quick-play,[data-act=delete-ver
 }
 @media(prefers-reduced-motion:no-preference) {
   main article:has(> .card):not(.unavailable):is(:hover,:focus-within) {
-    z-index:2;transform:translateY(calc(1 * var(--travel))) scale(calc(1 + .045 * var(--motion-intensity)))}
+    z-index:2;transform:translateY(calc(-4 * var(--travel))) scale(calc(1 + .045 * var(--motion-intensity)))}
   main article:not(.unavailable):is(:hover,:focus-within)::before,
   main article:not(.unavailable):is(:hover,:focus-within) .poster::after {opacity:1}
   main article:not(.unavailable):is(:hover,:focus-within) .poster img {transform:scale(calc(1 + .035 * var(--motion-intensity)))}
@@ -964,3 +964,42 @@ dialog:not(#cinema)[open]::backdrop {opacity:1}
     transition:opacity var(--time-fast),transform var(--time-base) var(--ease-out),content-visibility var(--time-fast) allow-discrete}
   :is(.release-content,.file-tree) details[open]::details-content {opacity:1;transform:none}
 }
+
+
+/* Cover shortcuts stay clear of the progress badge and version controls. */
+main article .cover-find, main .quick-zone .restart {
+  position:absolute;display:flex;align-items:center;gap:5px;padding:6px 9px;
+  font-size:12px;line-height:16px;background:#101117ed;border:1px solid #ffffff42;
+  border-radius:16px;color:white;pointer-events:auto;z-index:3;
+  transition:opacity var(--time-fast),transform var(--time-base) var(--ease-out)
+}
+main article .cover-find {left:8px;top:8px}
+main article:has(.versions) .cover-find {top:45px}
+main .quick-zone .restart {bottom:43px;left:8px}
+main article :is(.cover-find,.restart) svg {width:15px;height:15px}
+main article :is(.cover-find,.restart):is(:hover,:focus-visible) {background:var(--red)}
+@media(hover:hover) {
+  main article:not(:hover,:focus-within) :is(.cover-find,.restart) {opacity:0;pointer-events:none}
+  main article .cover-find:not(:hover,:focus-visible) {border-radius:50%;padding:7px}
+  .cover-find:not(:hover,:focus-visible) span {display:none}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .cover-find:is(:hover,:focus-visible) span {animation:rr-find var(--time-base) var(--ease-out)}
+  .cover-find:is(:hover,:focus-visible) svg {transform:translateX(calc(-2 * var(--travel)))}
+  .cover-find svg {transition:transform var(--time-base)}
+  #coverPeek:not([hidden]) {animation:rr-rise var(--time-base) var(--ease-out)}
+}
+@keyframes rr-find {from {opacity:0;transform:translateX(calc(-6 * var(--travel)))}}
+#coverPeek {position:fixed;z-index:90;width:min(312px,94vw);padding:16px;border-radius:14px;
+  background:linear-gradient(135deg,#262832,#14151b);border:1px solid #ffffff24;
+  box-shadow:0 14px 44px #000b;overflow-wrap:anywhere}
+#coverPeek small {display:block;margin-top:5px;color:#c0c1cc;font-size:12px}
+#coverPeek p {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
+  font-size:13px;line-height:1.45;color:#e0e0ea;margin:10px 0 0}
+#coverPeek p:empty {display:none}
+#coverPeek button {margin-top:12px;font-size:13px;padding:7px 15px}
+#trailerPlayer {width:min(96vw,1050px);padding:14px;background:#111217}
+#trailerPlayer div {display:flex;justify-content:space-between;align-items:center;gap:12px}
+#trailerPlayer iframe {display:block;width:100%;aspect-ratio:16/9;max-height:70vh;border:0;background:#000;margin:12px 0}
+#trailerPlayer a {font-size:13px;color:#ccc}
+#soundBoost {width:18px;height:18px;accent-color:var(--red)}

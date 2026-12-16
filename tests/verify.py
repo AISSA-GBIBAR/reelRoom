@@ -152,9 +152,10 @@ with patch.object(app, "choose", return_value=str(root)), patch.object(
     assert page.inner_text("#hero h1") != first_title
     assert "1 movie on your drives" in page.inner_text("#content")
     page.click('nav [data-name="Movies"]')
-    assert page.inner_text("#status").startswith("1 movie on your drives")
+    # View transitions commit asynchronously, especially during a desktop build.
+    page.locator("#status").filter(has_text="1 movie on your drives").wait_for()
     page.click('nav [data-name="Home"]')
-    assert page.inner_text("#status").startswith("3 videos")
+    page.locator("#status").filter(has_text="3 videos").wait_for()
     assert page.locator('article a[href$="/tt1000001/"]').inner_text().find("7.4") >= 0
     assert page.locator('article a[href$="/tt1000002/"]').inner_text().find("8.0") >= 0
     page.screenshot(
@@ -176,6 +177,12 @@ with patch.object(app, "choose", return_value=str(root)), patch.object(
         assert "Lead Actor" in page.locator(".synopsis").inner_text()
         assert page.locator(".trailer").count() == 1
         assert page.locator(".trailer").get_attribute("href").endswith("v=abcdefghijk")
+        page.route("https://www.youtube-nocookie.com/**", lambda r:r.fulfill(body="Trailer"))
+        page.locator(".trailer").click()
+        page.wait_for_selector("#trailerPlayer[open]")
+        assert "/embed/abcdefghijk" in page.locator("#trailerPlayer iframe").get_attribute("src")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#trailerPlayer iframe[src]",state="detached")
     page.locator("[data-act=return-title]").click()
     page.wait_for_selector("#hero")
     page.locator("#search").fill("arriv")

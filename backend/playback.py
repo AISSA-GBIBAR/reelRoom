@@ -46,8 +46,7 @@ def follow(video_id, path, resume, opened, cancel):
             break
     if not started:
         return
-    if resume > 2000:
-        player_value(window, 0x5005, resume)
+    player_value(window, 0x5005, resume)
     while not cancel.is_set() and matching_window(path.name) == window:
         duration = player_value(window, 0x5002)
         position = player_value(window, 0x5004)
@@ -65,7 +64,7 @@ def follow(video_id, path, resume, opened, cancel):
         cancel.wait(2)
 
 
-def launch(video_id):
+def launch(video_id, restart=False):
     global _cancel
     path = lib.playable(video_id)
     with _lock:
@@ -73,7 +72,7 @@ def launch(video_id):
             row = c.execute(
                 "select position,finished from viewing where video=?", (video_id,)
             ).fetchone()
-            resume = row[0] if row and not row[1] else 0
+            resume = lib.resume_ms(row, restart)
             os.startfile(str(path))
             opened = time.time()
             c.execute(

@@ -166,7 +166,7 @@ def search(s, lang):
     cached = s.choices.get(("search", lang))
     if cached and now - cached[0] < 300:
         return cached[1]
-    video = next((v for v in lib.items() if v["id"] == s.video), None)
+    video = s.remote or next((v for v in lib.items() if v["id"] == s.video), None)
     if not video:
         raise ValueError("Refresh the library and reopen this title.")
     tv = video["kind"] == "TV Series"
@@ -299,7 +299,7 @@ def action(route, d):
         cached = local(s, lang)
         if cached:
             return {"track": cached}
-        for code in (
+        for code in () if s.remote else (
             [lang.lower(), "ara", "arabic"] if lang == "AR" else [lang.lower()]
         ):
             for ext in FORMATS:
@@ -310,7 +310,7 @@ def action(route, d):
                             s, lang, file.name, file.read_bytes(), automatic=True
                         )
                     }
-        if not lib.settings().get("subdl") or not any(
+        if not lib.settings().get("subdl") or not s.remote and not any(
             v["id"] == s.video and v["kind"] in lib.KINDS[:2] for v in lib.items()
         ):
             return {"options": []}

@@ -12,6 +12,8 @@
     <script defer src="/releases.js"></script>
     <link rel="stylesheet" href="/player.css" />
     <script defer src="/player.js"></script>
+    <link rel="stylesheet" href="/streaming.css">
+    <script defer src="/streaming.js"></script>
   </head>
   <body>
     <header>
@@ -60,6 +62,31 @@
           </div>
         </div>
         <div id="content"></div>
+      </section>
+      <section id="streamPage" class="library" hidden>
+        <div id="streamBrowse">
+          <div class="stream-heading"><div><div class="eyebrow">ON DEMAND</div><h2>Streaming</h2></div>
+          <small>Peer-to-peer · Temporary storage</small></div>
+          <details class="stream-guide"><summary>How streaming works</summary>
+            <p><b>Browse and search.</b> Explore trending, top-rated and recent titles, filter by genre or type, and select a suggestion to see the story, cast, trailers, ratings, seasons and episodes where available.</p>
+            <p><b>Play and choose sources.</b> Hover for a preview. Play starts automatically with 1080p preferred. Use the quality badge to change resolution. Use the stacked server icon to compare quality, size and seeds, or Find this to open Find torrents. You can change sources in the player.</p>
+            <p><b>Player controls.</b> The red line shows playback and the pale line shows buffered video. Hover to preview a frame. Use the queue, skip interval, speed, audio tracks, volume boost, lock, fullscreen (F), and subtitles (C). Search SubDL, import a file, or adjust subtitle style and timing.</p>
+            <p><b>Continue watching.</b> Unfinished titles appear here from 01:00. Remove one with × to hide it and keep its saved time. Streaming and local progress are separate.</p>
+            <p><b>Privacy and storage.</b> BitTorrent downloads temporary pieces and may upload them to other peers. Peers can see your IP address. Closing playback clears the temporary video. Only stream content you have permission to access.</p>
+          </details>
+          <form id="streamSearch">
+            <div class="release-input"><span data-icon="search"></span><input type="search" id="streamQuery" placeholder="Search movies and TV series" aria-label="Search streaming" autocomplete="off" maxlength="180" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="streamHints">
+              <div id="streamHints" role="listbox" hidden></div></div>
+            <select id="streamType" aria-label="Streaming type"><option value="all">All titles</option><option value="movie">Movies</option><option value="series">TV series</option></select>
+            <button class="red">Search</button>
+          </form>
+          <div id="streamResults" hidden></div>
+          <div id="streamHome"><div id="streamRails"></div>
+            <div class="rowhead"><h3>Explore by genre</h3><select id="streamGenre" aria-label="Streaming genre"></select></div>
+            <div id="streamGenres"></div>
+          </div>
+        </div>
+        <div id="streamDetails" hidden></div>
       </section>
       <section id="releasePage" class="library" hidden aria-labelledby="releaseHeading">
         <h2 id="releaseHeading">Find torrents</h2>
@@ -222,7 +249,7 @@
             <button data-p="forward" aria-label="Skip forward"></button>
             <button data-p="next" aria-label="Play next title" title="Next title"></button>
             <button data-p="mute" aria-label="Mute or unmute"></button><input id="loudness" aria-label="Volume" type="range" min="0" max="1" step=".01">
-            <div class="transport-end"><button data-p="subs" aria-label="Subtitles" title="Subtitles (C)"></button><button data-p="preferences" aria-label="Player settings" title="Player settings" aria-controls="playerDrawer" aria-expanded="false"></button><button data-p="full" aria-label="Toggle fullscreen" title="Fullscreen (F)"></button></div>
+            <div class="transport-end"><label id="qualityControl" hidden title="Streaming quality"><span id="qualityText">HD</span><select id="streamQuality" aria-label="Streaming quality"></select></label><button id="changeSource" hidden title="Change streaming source" aria-label="Change streaming source" data-icon="sources"></button><button data-p="subs" aria-label="Subtitles" title="Subtitles (C)"></button><button data-p="preferences" aria-label="Player settings" title="Player settings" aria-controls="playerDrawer" aria-expanded="false"></button><button data-p="full" aria-label="Toggle fullscreen" title="Fullscreen (F)"></button></div>
           </div>
         </div>
         <button class="queue-toggle" data-p="queue" aria-label="Show up next" title="Up next" aria-controls="queueDrawer" aria-expanded="false"></button>
@@ -244,6 +271,8 @@
         </div><div data-content="audio" hidden><label>Audio track<select id="audioChoice"></select></label>
         <label>Sound mode<select id="soundChoice"><option value="original">Original mix</option><option value="clarity">Cinema clarity</option><option value="night">Night listening</option><option value="dialogue">Dialogue boost</option></select></label>
         <small id="soundHint"></small>
+        <label>Volume boost<input type="checkbox" id="soundBoost"></label>
+        <small>Raises quiet dialogue and controls loud peaks. Turn off for the original dynamics.</small>
         <button data-p="subtitle-style">Subtitle appearance</button>
           <label>Shift step (seconds)<input id="subStep" type="number" min=".01" max="3600" step="any"></label>
 
@@ -263,5 +292,16 @@
       <button id="externalFallback" data-p="external" hidden>Open in Windows player</button>
     </dialog>
     <div id="toast" role="status" hidden></div>
+  <dialog id="sourceDialog" aria-label="Stream sources">
+      <div class="rowhead"><h3>Stream sources</h3><button data-close aria-label="Close sources">×</button></div>
+      <strong id="sourceTitle"></strong>
+      <p>BitTorrent temporarily stores video data and can share pieces and your IP address with peers. Only stream content you have permission to access.</p>
+      <div id="sourceList" role="status"></div>
+    </dialog>
+    <dialog id="trailerPlayer" aria-label="Trailer">
+      <div><strong>Trailer</strong><button data-close aria-label="Close trailer">×</button></div>
+      <template id="trailerTemplate"><iframe title="Trailer" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" referrerpolicy="origin" allowfullscreen></iframe></template>
+      <a target="_blank" rel="noopener noreferrer">Can’t play here? Open on the provider’s site ↗</a>
+    </dialog>
   </body>
 </html>

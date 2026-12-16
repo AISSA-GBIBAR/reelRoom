@@ -23,15 +23,29 @@ Select **Add video folder** and choose a folder. Repeat for other drives or fold
 
 ## Title pages
 
-View the story, release date, director, creators, lead cast, production countries, genres, rating and vote count when available. Select **Read more** to expand long stories. **Watch trailer** and additional trailer links open IMDb or YouTube in the browser. **Full details on IMDb** opens the matched title.
+View the story, release date, director, creators, lead cast, production countries, genres, rating and vote count when available. Select **Read more** to expand long stories. **Watch trailer** and additional trailer links open a video inside Reelroom. **Full details on IMDb** opens the matched title.
 
 Series details appear above the season tabs. Episodes show their file duration, even before playback. A time in minutes is a published TMDB runtime used when the file duration is unavailable. Refresh after reconnecting a drive to measure the actual files. Match TV folders such as `Show Name 2024` by series name and premiere year.
 
-With online lookup configured, Reelroom checks the matched IMDb title page for public metadata and uses TMDB for additional credits, trailers and fallback descriptions. Some IMDb pages may not provide this data. The page identifies the available sources. Descriptions and links are cached locally for 30 days and retained for offline use. Streaming trailers requires internet access.
+With online lookup configured, Reelroom checks the matched IMDb title page for public metadata and uses TMDB for additional credits, trailers and fallback descriptions. Some IMDb pages may not provide this data. The page identifies the available sources. Descriptions and links are cached locally for 30 days and retained for offline use. Trailers play in a dialog on the title page and require internet access. If the provider blocks embedded playback, the link below the video opens its website. Escape closes the dialog.
+
+Hover over a poster for three seconds for a compact preview. Use **Play** or **Resume** for a local copy, or the magnifying glass to find releases for that film, series or episode.
+
+## Streaming
+
+Open **Streaming** for title search with poster and IMDb suggestions, trending films and series, top-rated lists, recent releases and genre shelves. Chart labels identify the data source. IMDb is preferred, with TMDB or Cinemeta available as fallbacks. Select a poster for information, trailers and episodes. Disconnected library cards open cached details with **Stream now** and **Find torrent**. Local files still use your preferred player.
+
+The **Stream now** label appears when you hover over or focus a cover. It opens movie details or a series guide. Press Play on the details page or use the quick-play icon to connect automatically. Auto prefers 1080p with more reported seeds and peers, then lower resolutions, leaving 3K and 4K for last. If the first source is slow, one backup at the same quality can start connecting after three seconds. The player tries another source if playback stalls. Use the quality badge to lock playback to a listed resolution or return to Auto. The stacked server icon lets you override the selection before or during playback. Actual quality, available languages and buffering depend on peers and the source. The pale segment of the timeline shows the browser buffer. Audio settings, preview frames, queue, fullscreen, playback speed, SubDL and custom captions use the same in-app player. Automatic subtitles require an exact release match. Manual subtitle search is also available.
+
+Streaming requires internet access and the libtorrent Python wheel included in requirements and the desktop build. Peers can see your IP address and receive pieces. Use only authorized media. Reelroom requests pieces around playback and seeks. Temporary storage can approach the size of the video. The service removes this cache on close, reaps inactive streams and cleans its stream-cache folders at startup. Watch history and subtitles stay local. Streaming history is separate from library files and appears after one minute. The × hides an entry without resetting its resume point.
+
+The streaming code lives in `backend/streaming.py`, `frontend/scripts/streaming.js` and `frontend/styles/streaming.css`. Run `python -m tests.verify_streaming` to exercise a private, generated loopback torrent and browser playback.
 
 ## Watching in Reelroom
 
 **View all** includes a separate section for unavailable files and their saved covers. On Home, the divider at the end of a row opens that section. Reconnecting a drive and refreshing restores playback. A **versions** badge opens the matching files and their paths. Deleting a version permanently removes the selected file after confirmation. Recognized film collections show your copies in release order. IMDb scores include the vote count when available.
+
+Reelroom starts unfinished videos at zero until the saved position reaches one minute. From 01:00 onward, the cover shows **Resume**. Hover over the cover and choose **Start over** to replace the saved position after confirmation.
 
 The × on a Continue Watching card hides it from that shelf. Opening the video again resumes from the saved position. The gear in the player controls the skip interval, playback speed, audio track, sound mode and subtitle appearance. **Video and audio information** lists the streams detected in the source file.
 
@@ -47,7 +61,7 @@ SubDL receives the title or IMDb ID and the season and episode numbers for TV. I
 
 ### Choosing the sound
 
-Open the player gear → **Audio & subtitles**. Choose a source track, then a sound mode. Check the Info button for the stream and the actual audio delivery. The source files stay unchanged.
+Open the player gear → **Audio & subtitles**. **Volume boost** is enabled by default in Reelroom. It adds 7 dB of gain after compression, compresses the louder passages and softens peaks. Start at a comfortable volume. Turn boost off and select Original mix for unprocessed dynamics. Choose a source track, then a sound mode. Check the Info button for the stream and the actual audio delivery. The source files stay unchanged.
 
 | Mode | Best use |
 | --- | --- |

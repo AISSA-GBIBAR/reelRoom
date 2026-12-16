@@ -8,13 +8,13 @@ from backend import discovery, details
 from backend import playback
 from backend import media
 from backend import subtitles
-from backend import releases
+from backend import releases, streaming
 
 BASE = Path(__file__).resolve().parent.parent / "frontend"
 PORT = int(os.environ.get("REELROOM_PORT", "48372"))
 ORIGIN = f"http://127.0.0.1:{PORT}"
 TOKEN = secrets.token_hex(32)
-SERVICE_VERSION = 22
+SERVICE_VERSION = 26
 logging.basicConfig(filename=lib.HOME / "app.log", level=logging.WARNING)
 
 
@@ -90,6 +90,8 @@ def edit(d):
 
 
 def action(route, d):
+    if route.startswith("stream-"):
+        return streaming.action(route, d, ORIGIN)
     if route == "details":
         return details.title_details(int(d["id"]), bool(d.get("group")))
     if route in {"release-order", "release-search", "release-hints", "release-browse", "release-episodes", "release-options", "release-open", "release-files"}:
@@ -97,7 +99,7 @@ def action(route, d):
     if route == "state":
         items = lib.items(catalog=True)
         return dict(
-            items=items, guides=details.guides(items),
+            streams=streaming.history(), items=items, guides=details.guides(items),
             discovery=discovery.saved(),
             playerPrefs=media.prefs(),
             subdl=bool(lib.settings().get("subdl")),
@@ -107,7 +109,7 @@ def action(route, d):
             home=str(lib.HOME),
         )
     if route == "player-start":
-        return media.start(int(d["id"]))
+        return media.start(int(d["id"]), d.get("restart") is True)
     if route == "check-file":
         lib.playable(int(d["id"]))
         return {}
@@ -141,7 +143,7 @@ def action(route, d):
     if route in {"sub-auto", "sub-search", "sub-select", "sub-upload", "sub-offset"}:
         return subtitles.action(route, d)
     if route == "play":
-        playback.launch(int(d["id"]))
+        playback.launch(int(d["id"]), d.get("restart") is True)
         return {}
     if route == "finish":
         video = int(d["id"])
@@ -194,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://www.imdb.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         )
         self.send_header("Referrer-Policy", "no-referrer")
         try:
@@ -242,6 +244,8 @@ class Handler(BaseHTTPRequestHandler):
         types = {
             "/style.css": "text/css",
             "/ui.js": "application/javascript",
+            "/streaming.js": "application/javascript",
+            "/streaming.css": "text/css",
             "/player.js": "application/javascript",
             "/releases.js": "application/javascript",
             "/releases.css": "text/css",
@@ -343,6 +347,7 @@ def main():
         with urlopen(req, timeout=4) as response:
             response.read()
         time.sleep(0.8)
+    threading.Thread(target=streaming.maintain, daemon=True).start()
     threading.Thread(target=lib.worker, daemon=True).start()
     lib.pending.set()
     if browser:

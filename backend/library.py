@@ -345,6 +345,11 @@ class UnavailableVideo(ValueError):
     pass
 
 
+def resume_ms(row, restart=False):
+    """Viewing columns are position in milliseconds and finished."""
+    return row[0] if row and not restart and not row[1] and row[0] >= 60000 else 0
+
+
 def playable(i):
     with db() as c:
         r = c.execute("select path from videos where id=?", (int(i),)).fetchone()

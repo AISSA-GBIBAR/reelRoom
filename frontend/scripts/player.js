@@ -151,6 +151,10 @@
     }
   };
   function message(text, external = false) {
+    if(external && openingItem?.remote) {
+      external=false;
+      text=text.replace("Try the Windows player.", "Choose another source.");
+    }
     find("cinemaMessage").textContent = text;
     find("cinemaMessage").hidden = !text;
     find("externalFallback").hidden = !external;
@@ -191,6 +195,7 @@
     wake();
   }
   function queueFor(v) {
+    if (v.remote) return streams.queue();
     if (active?.queueState === state && active.queue) return active.queue;
     const same = titles().filter(
       (x) =>
@@ -357,6 +362,13 @@
     if (!active) return;
     const duration = total(),
       position = active.scrub ? +timeline.value : current();
+    // The pale segment shows media actually buffered by Chromium.
+    let end=position;
+    for(let i=0;i<video.buffered.length;i++) {
+      const start=active.base+video.buffered.start(i);
+      if (start<=position+.15) end=Math.max(end,active.base+video.buffered.end(i));
+    }
+    timeline.style.setProperty("--buffered", (duration?Math.min(100,100*end/duration):0)+"%");
     timeline.max = duration || 1;
     if (!active.scrub) timeline.value = Math.min(position, duration);
     timeline.style.setProperty(
@@ -396,7 +408,51 @@
       }).catch(() => {});
     return api("player-progress", payload);
   }
+  // One graph per live video. Keep native playback and seeking, even with boost.
+  let context, soundtrack;
+  function routeSound() {
+    if (!context || context.state !== "running") return;
+    if (!soundtrack && opts.boost) {
+      const compressor = context.createDynamicsCompressor();
+      compressor.threshold.value = -19;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 3;
+      compressor.attack.value = .005;
+      compressor.release.value = .24;
+      const gain = context.createGain();
+      gain.gain.value = 2.24;
+      // Smooth only the highest transients, retaining headroom below full scale.
+      const peak = context.createWaveShaper();
+      peak.curve = Float32Array.from({length:4097}, (_,i) => {
+        const x = i/2048 - 1;
+        return Math.abs(x) <= .8 ? x : Math.sign(x)*(.8+.18*Math.tanh((Math.abs(x)-.8)/.18));
+      });
+      compressor.connect(gain).connect(peak).connect(context.destination);
+      soundtrack = {input:context.createMediaElementSource(video), compressor, peak};
+    }
+    if (soundtrack) {
+      soundtrack.input.disconnect();
+      soundtrack.input.connect(opts.boost ? soundtrack.compressor : context.destination);
+    }
+  }
+  function prepareSound() {
+    if (!opts.boost && !soundtrack) return;
+    try {
+      context ||= new AudioContext();
+      if (context.state === "running") routeSound();
+      else context.resume().then(() => { if (active && !soundtrack) routeSound(); }).catch(()=>{});
+    } catch { toast("Volume boost unavailable. Using normal playback."); }
+  }
+  find("soundBoost").onchange = e => {
+    save({boost:e.target.checked}).catch(err=>toast(err.message));
+    prepareSound();
+  };
   function release() {
+    if (soundtrack) {
+      soundtrack.input.disconnect();
+      soundtrack.peak.disconnect();
+      soundtrack = null;
+    }
     const old = video;
     video = old.cloneNode(false);
     video.removeAttribute("src");
@@ -406,6 +462,7 @@
     old.load();
   }
   function leave(keepDialog = false) {
+    clearTimeout(stallTimer);
     if (preview.open) preview.close();
     const s = active;
     const snapshot=freezeVideo();
@@ -436,6 +493,7 @@
     return s;
   }
   async function exit() {
+    cancelStream();
     ++generation;
     if (!active) {
       leave();
@@ -466,6 +524,7 @@
   }
   function source(target, mode, play = true, seeking = false) {
     const s = active;
+    if(s.item.remote) watchStream(s);
     clearTimeout(s.seekTimer);
     s.pendingSeek = null;
     s.wantPlay = play;
@@ -479,6 +538,7 @@
     release();
     const el = video;
     el.preload = "auto";
+    prepareSound();
     el.volume = Number(opts.volume ?? 1);
     el.defaultPlaybackRate = el.playbackRate = Number(opts.speed || 1);
     el.muted = s.muted;
@@ -530,6 +590,7 @@
     for (const event of ["loadeddata", "canplay", "seeked", "progress"])
       listen(event, startWhenPositioned);
     listen("playing", () => {
+      clearTimeout(stallTimer);
       message("");
       wake();
       paint();
@@ -537,6 +598,10 @@
     listen("canplay", () => {
       message("");
       paint();
+    });
+    listen("progress", paint);
+    listen("waiting", () => {
+      if(s.item.remote && !el.paused && s.ready) watchStream(s);
     });
     listen("timeupdate", () => {
       paint();
@@ -552,6 +617,7 @@
     });
     listen("ended", () => {
       if (total() > 0 && current() < total() - 3) {
+        if(s.item.remote) return retryStream(s);
         message("Playback stopped early. Try the Windows player.", true);
         return;
       }
@@ -564,6 +630,7 @@
       wake();
     });
     listen("error", () => {
+      if(s.item.remote && el.error?.code===2) return retryStream(s);
       if (mode !== "native" && encoding !== "aac" && !s.compatAudio) {
         s.compatAudio = true;
         source(Math.max(target, current()), mode, s.wantPlay, seeking);
@@ -575,6 +642,7 @@
         source(Math.max(target, current()), nextMode, s.wantPlay, seeking);
         return;
       }
+      if(s.item.remote) return retryStream(s);
       message("This video could not be decoded. Try the Windows player.", true);
       wake();
     });
@@ -624,11 +692,105 @@
     motion.play(bubble,[{opacity:0,transform:"scale(.7)"},{opacity:1,offset:.24,transform:"scale(1)"},{opacity:0,transform:"scale(1.12)"}],"slow").onfinish=()=>bubble.remove();
   }
 
-  async function open(v, trigger) {
+  let connecting, stallTimer, requestedHeight=0;
+  const quality=find("streamQuality");
+  function watchStream(s) {
+    clearTimeout(stallTimer);
+    const position=current();
+    stallTimer=setTimeout(()=>{
+      if(active!==s || s.ended || s.scrub || (s.ready && video.paused)) return;
+      if(!s.ready || (video.readyState<3 && Math.abs(current()-position)<.5)) retryStream(s);
+    },12000);
+  }
+  function retryStream(s) {
+    if(active!==s || s.retrying) return;
+    clearTimeout(stallTimer);
+    if(!s.plan?.rows.length) {
+      message("No more sources at this quality. Choose another quality or source.");
+      video.pause();
+      wake();
+      return;
+    }
+    s.retrying=true;
+    open(s.item,null,false,s.plan);
+  }
+  function setQuality(rows) {
+    const heights=[...new Set(rows.map(r=>r.height).filter(Boolean))];
+    if(!heights.includes(requestedHeight)) requestedHeight=0;
+    quality.replaceChildren(new Option("Auto · prefer 1080p","0"),
+      ...heights.map(h=>new Option(h+"p",h)));
+    quality.value=String(requestedHeight);
+    find("qualityControl").hidden=!heights.length;
+  }
+  quality.onchange=()=>{
+    if(!openingItem?.remote) return;
+    requestedHeight=Number(quality.value);
+    quality.blur();
+    open({...openingItem,source:null});
+  };
+  // Try each distinct release once. Late responses must never replace a newer video.
+  async function connectStream(v,n,plan,restart,at) {
+    function display(row) {
+      const label=row.height?row.height+"p":row.quality;
+      find("qualityText").textContent=label;
+      find("playingKind").textContent=detail(v)+" · "+streams.sourceLabel(row);
+      return label;
+    }
+    while(plan.rows.length && n===generation) {
+      const row=plan.rows.shift(), request=connecting=crypto.randomUUID();
+      const backup=(!v.source || plan.attempt>0) && row.height===plan.rows[0]?.height ? plan.rows[0] : null;
+      const label=display(row);
+      message((plan.attempt++?"Switching source":"Buffering")+" · "+label+" · "+row.provider);
+      let timer;
+      try {
+        const attempt=api("stream-start",{item:v,hash:row.hash,index:row.index,backup,request,restart,at});
+        const timeout=new Promise((_,reject)=>{
+          timer=setTimeout(()=>{
+            api("stream-cancel",{request}).catch(()=>{});
+            attempt.then(info=>api("player-progress",{token:info.token,sequence:1,
+              position:info.position,duration:info.duration,close:true})).catch(()=>{});
+            reject(Error("Source timed out."));
+          },18000);
+        });
+        const info=await Promise.race([attempt,timeout]);
+        if(n===generation && info.selected) {
+          display(info.selected);
+          if(backup && info.selected.hash===backup.hash && info.selected.index===backup.index)
+            plan.rows.shift();
+        }
+        return info;
+      } catch(err) {
+        if(backup) plan.rows.shift();
+        if(!plan.rows.length) throw Error("No responsive sources at this quality. Choose another quality or source.");
+      } finally {
+        clearTimeout(timer);
+        if(connecting===request) connecting=null;
+      }
+    }
+    throw Error("No streaming sources available.");
+  }
+  setInterval(()=>{
+    if(active?.item.remote) api("stream-alive",{token:active.token}).catch(()=>{});
+  },60000);
+  function cancelStream() {
+    if(connecting) api("stream-cancel",{request:connecting}).catch(()=>{});
+    connecting=null;
+  }
+  find("changeSource").onclick=()=>{
+    if(!openingItem?.remote) return;
+    video.pause();
+    streams.choose(openingItem,null,true);
+  };
+  async function open(v, trigger, restart = false, plan=null) {
     if (!v) return;
+    cancelStream();
+    const same=v.remote && openingItem?.id===v.id;
+    const at=same && active && !restart ? current() : undefined;
+    if(!same || (!plan && v.source)) requestedHeight=0;
+    if(!same) find("qualityControl").hidden=true;
     const n = ++generation;
     try {
-      await api("check-file", { id: v.id });
+      if(!v.remote) await api("check-file", { id: v.id });
     } catch (error) {
       if (n === generation) {
         toast(error.message);
@@ -661,12 +823,29 @@
       dialog.showModal();
       motion.play(dialog,[{opacity:.12,transform:origin ? playerTransform(origin) : "scale(.98)"},{opacity:1,transform:"none"}]);
     }
-    message("Opening video…");
+    find("changeSource").hidden=!v.remote;
+    message(v.remote?"Connecting to peers…":"Opening video…");
     find("playingTitle").textContent = v.title;
     find("playingKind").textContent = detail(v);
     find("techBadges").replaceChildren();
     try {
-      const info = await api("player-start", { id: v.id });
+      let info;
+      if(v.remote) {
+        if(!plan) {
+          const rows=await streams.sourceRows(v);
+          if(n!==generation) return;
+          setQuality(rows);
+          const ordered=v.source?[v.source,...rows]:rows;
+          const seen=new Set();
+          plan={attempt:0,rows:ordered.filter(r=>{
+            const key=r.hash.toLowerCase()+":"+r.index;
+            if(seen.has(key) || requestedHeight && r.height!==requestedHeight) return false;
+            seen.add(key);
+            return true;
+          })};
+        }
+        info=await connectStream(v,n,plan,restart,at);
+      } else info = await api("player-start", { id: v.id, restart });
       if (n !== generation) {
         await api("player-progress", {
           token: info.token,
@@ -680,6 +859,7 @@
       opts = { ...state.playerPrefs };
       active = {
         ...info,
+        plan,
         item: v,
         seq: 0,
         lastSave: 0,
@@ -717,6 +897,7 @@
         find("techBadges").append(tag);
       }
       find("speedChoice").value = opts.speed;
+      find("soundBoost").checked = opts.boost;
       find("soundChoice").value = opts.sound;
       soundDescription();
       find("mediaDetails").replaceChildren();
@@ -767,7 +948,8 @@
     if (!next) return;
     panel.querySelector("span").textContent = next.title + " · " + detail(next);
     const img = panel.querySelector("img");
-    img.hidden = !next.art;
+    img.hidden = !next.art && !next.remote;
+    if(next.remote) img.src=streams.image(next);
     if (next.art) img.src = "/art/" + next.art;
   }
   find("speedChoice").onchange = async (e) => {
@@ -1199,6 +1381,7 @@
     }
   });
   window.addEventListener("pagehide", () => {
+    cancelStream();
     if (active) report(true, false, true);
   });
   window.reelPlayer = { open, settings };

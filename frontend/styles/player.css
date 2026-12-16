@@ -139,7 +139,8 @@ body:has(#cinema[open]) {
   background: linear-gradient(
     to right,
     var(--accent) var(--played),
-    #8889 var(--played)
+    #ccc9 var(--played) var(--buffered, var(--played)),
+    #6668 var(--buffered, var(--played))
   ) !important;
 }
 #timeline::-webkit-slider-thumb {

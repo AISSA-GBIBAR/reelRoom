@@ -3,7 +3,7 @@ const releaseResults = $("#releaseResults"), releaseStatus = $("#releaseStatus")
 let releaseRequest = 0;
 window.addEventListener("popstate", () => {
   const from = $("#titlePage .feature-cover")?.getBoundingClientRect();
-  category = location.hash === "#find-torrents" ? "Find torrents" : history.state?.category || "Home";
+  category = location.hash === "#find-torrents" ? "Find torrents" : history.state?.category || (location.hash.startsWith("#stream") ? "Streaming" : "Home");
   selection = history.state?.selection || null;
   series = history.state?.series || "";
   season = history.state?.season ?? null;
@@ -22,7 +22,7 @@ function releaseShelves(container, sections) {
   for (const [heading, kind, entries] of sections) {
     const cards = entries.map(v => {
       const poster = v.art ? "/art/" + v.art : "/release-poster/" + v.id + ".jpg";
-      return `<article><button class="card"><span class="poster"><img loading="lazy" alt="" src="${esc(poster)}"></span><b>${esc(v.title)}</b><small>${esc(v.year || v.date?.slice(0,4))}</small></button>${rating({title:v.title,imdb:v})}</article>`;
+      return `<article><button class="card"><span class="poster"><img loading="lazy" alt="" src="${esc(poster)}"></span><b>${esc(v.title)}</b><small>${esc(v.year || v.date?.slice(0,4))}</small></button>${findBadge()}${rating({title:v.title,imdb:v})}</article>`;
     });
     if (!cards.length) continue;
     container.insertAdjacentHTML("beforeend", shelf(heading, cards));
@@ -160,7 +160,7 @@ async function showOrder(title, kind, request) {
       <span class="poster"><img loading="lazy" alt="" src="${esc(poster)}"></span>
       <span class="part">${v.sn || i+1}</span><b>${esc(v.title)}</b>
       <small>${esc(v.year)}${v.upcoming ? " · Upcoming" : ""}</small>
-    </button></article>`;
+    </button>${findBadge()}</article>`;
   });
   orderRail.innerHTML = shelf("Watch order", cards, {note:tv ? title.title + " · Season order" : "Release order · Select a film to see releases"});
   observeCards(orderRail);

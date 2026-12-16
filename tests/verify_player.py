@@ -252,6 +252,18 @@ try:
         page.locator("#timeline").hover()
         wait_for("document.querySelector('#hoverFrame img').naturalWidth>0")
         page.locator('[data-p="toggle"]').click()
+        # Brief previews must not count as a resume or a Continue Watching entry.
+        assert page.locator("#screen").evaluate("v=>v.currentTime") < 60
+        page.locator('[data-p="exit"]').click()
+        quick = page.locator(f'article .quick-play[data-id="{movies[0]["id"]}"]').first
+        quick.wait_for(state="attached")
+        assert not page.locator('[data-act=dismiss-watching]').count()
+        assert not page.locator('.restart').count()
+        quick.click()
+        waitplay()
+        assert page.locator("#screen").evaluate("v=>v.currentTime") < 4
+        page.locator("#screen").evaluate("v=>{v.pause();v.currentTime=85}")
+        wait_for("!document.querySelector('#screen').seeking")
         position = page.locator("#screen").evaluate("v=>v.currentTime")
         page.locator('[data-p="exit"]').click()
         page.locator(".watch-badge").first.wait_for()
@@ -321,6 +333,12 @@ try:
         assert page.locator("#screen").evaluate("v=>v.playbackRate") == 1.5
         assert "h264" in page.locator("#mediaDetails").text_content()
         page.get_by_role("button", name="Audio & subtitles").click()
+        boost = page.locator("#soundBoost")
+        assert boost.is_checked()
+        boost.uncheck()
+        wait_for("!state.playerPrefs.boost")
+        boost.check()
+        wait_for("state.playerPrefs.boost")
         assert "ara" in page.locator("#audioChoice option").nth(1).text_content()
         page.locator("#audioChoice").select_option("1")
         wait_for(
@@ -334,6 +352,17 @@ try:
         wait_for(
             "document.querySelector('#screen').currentSrc.includes('sound=night') && document.querySelector('#screen').currentTime>.1"
         )
+        page.locator('[data-p="exit"]').click()
+        page.locator("#cinema").wait_for(state="hidden")
+        restart = page.locator(".restart").first
+        restart.locator("xpath=ancestor::article").hover()
+        page.once("dialog", lambda d: d.dismiss())
+        restart.click()
+        assert not page.locator("#cinema").is_visible()
+        page.once("dialog", lambda d: d.accept())
+        restart.click()
+        waitplay()
+        assert page.locator("#screen").evaluate("v=>v.currentTime") < 4
         page.locator('[data-p="exit"]').click()
         page.locator("#cinema").wait_for(state="hidden")
         # Only the disposable second copy is deleted from the test drive.

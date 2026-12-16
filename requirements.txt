@@ -1,4 +1,5 @@
 Pillow>=10.1
 imageio-ffmpeg>=0.5
 bencodepy==0.9.5
+libtorrent==2.1.3
 
